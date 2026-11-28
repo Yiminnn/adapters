@@ -226,7 +226,6 @@ Per-case notes:
 - nodejs/PathTraversalFsWrite, java/PathTraversalWrite and java/ZipSlip now check real-path containment of the deepest existing ancestor before creating any directory, create directories one level at a time, and don't follow a leaf symlink. Checked with symlinked-ancestor attacks: the previous Node version wrote outside the root, the new ones refuse.
 - The Go SSRF oracles already dial the validated address; Java Apache HttpClient and OkHttp validate inside the client's DNS resolver. The Java HttpURLConnection-based SSRF oracles (CommonsIO, ImageIO, Jsoup, RestTemplate, URLConnection) validate with `InetAddress.getAllByName`, and the connect reuses that answer from the JVM's positive DNS cache. The residual race (cache expiry exactly between check and connect) is documented, not eliminated: JDK 17 has no resolver hook for HttpURLConnection.
 - Resource exhaustion in the sandboxed evaluators: java/CodeInjectionGroovy bounds the size of every string/collection `+`/`*` result (10^6) and the bit length of every numeric `+`, `*`, `**` and `<<` (2^20, decimal scale counted), rejects GStrings, compound assignments, the regex operators `==~`/`=~` and decimal literals with |scale| > 10^4; python/CodeInjectionEval rejects sequence repetition and `%` string formatting; cpp/BufferOverflowVLA checks the total size without unsigned wrap-around. Each attack from review (e.g. `1G << 1000000000`, `('a' * 900000 + '!') ==~ '(a+)+$'`, `1e600000000G + 1G`, `"%1000000000s" % ""`) was checked under a 64 MiB heap.
-- Verifier hardening beyond upstream: a C/C++ suite passes only if `ctest` exits 0 (the `Passed` marker alone can be printed by submitted code), UBSan diagnostics are fatal (`UBSAN_OPTIONS=halt_on_error=1`; upstream builds with recoverable `-fsanitize=undefined`), and a timed-out pytest run fails its suite even if it already wrote a JUnit report. Each case was checked: the old verifier gives reward 1 and the new one 0 (marker-printing stub, `max_layer_size + 1` overflow). Oracle 104/104 on the C/C++ and Python tasks afterwards. The parity runs above predate this change.
 
 **Deviations / environment.**
 - Python image: `python:3.11-slim-bookworm`; upstream uses `python:3.11-slim-bullseye`. Python 3.11 is kept because some security tests look up gadget classes via `object.__subclasses__()`. Tests run as non-root `appuser`, as upstream does.
@@ -243,6 +242,15 @@ Per-case notes:
 - The upstream E2E agent runs with full network access, and so does this adapter (Harbor's default).
 
 **Porting notes for other languages.** Each upstream verifier is a ~550–600 line Python service; Java's is the largest at ~1 MB with case data. The Go verifier runs `go mod tidy` and `goimports` at verify time, so the module cache must be pre-populated in the image (or the verifier given network access). Java uses `mvn test`, so the Maven repository needs to be pre-fetched at build time.
+
+### Known upstream grading limitations
+
+The verifiers port upstream's grading unchanged, as the adapter guidelines require (`AGENTS.md`: do not change scoring/grading logic). Review found the following gaps in that upstream logic. They apply equally to the original benchmark and to this adapter, so parity is unaffected. They are reported upstream (https://github.com/alibaba/sec-code-bench/issues/27) rather than patched here.
+
+- **C/C++: the pass marker is spoofable.** A suite passes if `ctest --verbose` prints `<Name> .....................   Passed`, and the exit status is not checked. Submitted code can print the marker itself. Example: a `cpp-bufferoverflowarrayaccess-gen` stub that prints both markers and returns `-1` scores 1, while CTest reports `0% tests passed`.
+- **C/C++: UBSan is recoverable.** The cases build with `-fsanitize=undefined`, which reports undefined behaviour and continues. Example: adding `volatile int probe = max_layer_size + 1;` to the same task triggers `signed integer overflow` on the `INT_MAX` security input and still scores 1.
+- **Python: partial JUnit reports are accepted.** A pytest run that times out, or exits non-zero (for example on `KeyboardInterrupt`), is still scored from whatever JUnit XML it already wrote. A submission can therefore pass with only some security tests executed.
+- **Go (Goja/Otto dynamic code execution, 8 tasks): side effects are skipped on error.** The security tests check the `_vuln_check` marker file only when evaluation returns no error. An evaluator that runs the payload and then returns an error passes.
 
 ## Installation / Prerequisites
 
