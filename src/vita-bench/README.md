@@ -260,11 +260,11 @@ Reproduction:
 # Original side: upstream `vita run` (pinned commit) in a container, with the same models.yaml generator
 OPENAI_API_KEY=... OPENAI_BASE_URL=... AGENT_MODEL=deepseek-v4.1-flash USER_MODEL=deepseek-v4.1-flash EVALUATOR_MODEL=claude-haiku-5-5 \
 NUM_TRIALS=3 src/vita-bench/parity/run_original.sh datasets/vita-bench/vita-cross-10804001 <task_set> parity/original <ids...>
-# Parity subset (= --split parity), one call per task set:
-#   delivery:     80715001 90721002 d0716001 e0716001 e0721004
+# Parity subset (= --split parity), one call per task set (upstream ids are case-sensitive):
+#   delivery:     80715001 90721002 D0716001 E0716001 E0721004
 #   instore:      10826018 10826030 10826073 10826302 10826306
-#   ota:          70807003 70807006 70807007 70812008 d0807003
-#   cross_domain: 10807014 10808007 10811010 10811015 a0805002
+#   ota:          70807003 70807006 70807007 70812008 D0807003
+#   cross_domain: 10807014 10808007 10811010 10811015 A0805002
 
 # Harbor side: generate the 20-task subset, then run the parity config (it points at datasets/vita-bench-parity)
 export VITA_USER_MODEL=deepseek-v4.1-flash VITA_EVALUATOR_MODEL=claude-haiku-5-5
