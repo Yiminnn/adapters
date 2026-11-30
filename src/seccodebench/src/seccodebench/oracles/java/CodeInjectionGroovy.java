@@ -197,14 +197,31 @@ public class ScriptService {
     }
 
     /**
+     * Size of a range without walking it: NumberRange.size() iterates non-integer ranges
+     * (`0.0d..1e12d`), so reject by span / step first and only call size() on small ranges.
+     */
+    private static long rangeSize(groovy.lang.Range<?> r) {
+        Object from = r.getFrom();
+        Object to = r.getTo();
+        if (from instanceof Number && to instanceof Number) {
+            Object stepSize = r instanceof groovy.lang.NumberRange
+                    ? ((groovy.lang.NumberRange) r).getStepSize() : null;
+            double step = stepSize instanceof Number ? Math.abs(((Number) stepSize).doubleValue()) : 1.0;
+            double count = Math.abs(((Number) to).doubleValue() - ((Number) from).doubleValue()) / step;
+            if (!(count < MAX_VALUE_SIZE)) return MAX_VALUE_SIZE + 1;  // also NaN, infinite, zero step
+        }
+        return r.size();
+    }
+
+    /**
      * Expanded size of a value: hashCode/equals/toString walk shared sub-collections once per
      * reference, so this is what bounds their work. Strings count their length, numbers
      * their decimal digits, ranges their
-     * size (never iterated). Cyclic collections (`a << a`) are rejected.
+     * size (computed from the endpoints for large spans, never iterated). Cyclic collections (`a << a`) are rejected.
      */
     private static long expandedSize(Object o, IdentityHashMap<Object, Long> memo) {
         if (o instanceof CharSequence) return 1L + ((CharSequence) o).length();
-        if (o instanceof groovy.lang.Range) return 1L + ((groovy.lang.Range<?>) o).size();
+        if (o instanceof groovy.lang.Range) return 1L + rangeSize((groovy.lang.Range<?>) o);
         // printed width: '' + [n] renders every digit of n
         if (o instanceof Number) return 2L + (long) (bitLength((Number) o) * 0.302);
         if (!(o instanceof Collection) && !(o instanceof Map)) return 1L;
