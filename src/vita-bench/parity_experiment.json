@@ -1,14 +1,14 @@
 [
   {
     "adapter_name": "vita-bench",
-    "agent": "<agent>@<version>",
-    "model": "<model>",
-    "date": "YYYY-MM-DD",
-    "adapted_benchmark_size": null,
-    "parity_benchmark_size": null,
-    "number_of_runs": null,
-    "notes": null,
-    "original_parity_repo": null,
+    "agent": "vita-llm-agent@1.0",
+    "model": "deepseek-v4.1-flash",
+    "date": "2026-11-28",
+    "adapted_benchmark_size": 400,
+    "parity_benchmark_size": 20,
+    "number_of_runs": 3,
+    "notes": "Parity subset: 5 tasks per task set (--split parity). Agent and user simulator deepseek-v4.1-flash, evaluator claude-haiku-5-5, identical on both sides, through one OpenAI-compatible gateway. Run ranges overlap (original 20-45, Harbor 0-25) but means differ; user simulator and judge are stochastic and the judge flips on identical trajectories (8 of 25 in an oracle re-judge), so 3 runs of 20 binary tasks are a weak comparison. One Harbor trial without reward (evaluator crash on judge output) is excluded.",
+    "original_parity_repo": "https://github.com/meituan-longcat/vitabench",
     "adapter_pr": [
       "https://github.com/harbor-framework/adapters/pull/100"
     ],
@@ -17,11 +17,19 @@
     "metrics": [
       {
         "benchmark_name": "VitaBench",
-        "metric": "<metric_name>",
-        "original": "<mean +/- sample_SEM, e.g. 45.2% +/- 1.3%>",
-        "harbor": "<mean +/- sample_SEM, e.g. 44.8% +/- 1.1%>",
-        "original_runs": [],
-        "harbor_runs": []
+        "metric": "Success Rate (%)",
+        "original": "33.33 ± 7.26",
+        "harbor": "16.67 ± 8.33",
+        "original_runs": [
+          20.0,
+          45.0,
+          35.0
+        ],
+        "harbor_runs": [
+          0.0,
+          25.0,
+          25.0
+        ]
       }
     ]
   }

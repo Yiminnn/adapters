@@ -61,8 +61,28 @@ reports success rate (average reward) per task set.
 - Ships `vita-llm-agent`, a parity agent that runs the upstream `LLMAgent`
   (same system prompt, tool schemas and raw-HTTP `generate`) inside the task
   container against the MCP runtime, with upstream seed derivation per trial.
-- Oracle solutions are pre-validated trajectories (the benchmark ships no
-  reference solutions); see "Oracle solutions" below.
+- Oracle solutions are trajectories synthesized from the gold end state and
+  validated by the official judge (the benchmark ships no reference solutions);
+  249 of 400 tasks are covered. See "Oracle solutions" under Notes & Caveats.
+
+### How it is graded
+
+The sidecar records every message (assistant text, tool calls, tool results,
+user messages) in its own filesystem (`/var/lib/vita/state.json`). The task
+declares that file as a sidecar artifact (`service = "vita-runtime"`), so after
+the agent phase Harbor stops the agent container, copies the file out of the
+sidecar, and restores it at the same path in the separate verifier container
+(built from `tests/Dockerfile`; the agent never sees it or the rubrics in
+`tests/config.json`). The verifier never reads anything from the agent's
+container. It parses the conversation into upstream `AssistantMessage`/`UserMessage`/`ToolMessage` objects, builds a
+`SimulationRun`, and calls `evaluate_simulation(evaluation_type="trajectory")`:
+rubrics from `expected_states[*].state_rubrics` and `overall_rubrics` are judged
+over sliding windows of 10 messages (overlap 2) by the evaluator LLM; reward is
+1.0 iff all rubrics are met. Conversations that never terminate, hit `max_steps`
+(300) or `max_errors` (10), or produce invalid agent messages score 0, exactly
+as upstream. Per-rubric verdicts are saved to `/logs/verifier/result.json`.
+If the evaluator endpoint fails, the verifier exits non-zero (errored trial)
+instead of recording a false 0.
 
 ## Generated Task Structure
 
@@ -107,6 +127,7 @@ src/vita-bench/
 ├── run_vita-bench.yaml              # reference parity job config
 ├── vita_llm_agent.py                # Harbor agent wrapper (vita-llm-agent)
 ├── run_vita_llm_agent.py            # in-container runner driving upstream LLMAgent
+├── scripts/synthesize_oracle.py     # builds oracle candidates from the gold end state
 ├── scripts/build_oracle.py          # collects passing trajectories into oracle/
 ├── oracle/<task_set>/<id>.json      # validated oracle trajectories
 └── src/vita_bench/
@@ -181,67 +202,9 @@ Flags: `--output-dir`, `--limit`, `--overwrite`, `--task-ids` (Harbor ids such a
 `VITABENCH_ROOT=/path/to/vitabench` to reuse an existing checkout; otherwise the
 pinned commit is cloned into `.cache/vitabench`.
 
-## How It Is Graded
-
-The sidecar records every message (assistant text, tool calls, tool results,
-user messages) in its own filesystem (`/var/lib/vita/state.json`). The task
-declares that file as a sidecar artifact (`service = "vita-runtime"`), so after
-the agent phase Harbor stops the agent container, copies the file out of the
-sidecar, and restores it at the same path in the separate verifier container
-(built from `tests/Dockerfile`; the agent never sees it or the rubrics in
-`tests/config.json`). The verifier never reads anything from the agent's
-container. It parses the conversation into upstream `AssistantMessage`/`UserMessage`/`ToolMessage` objects, builds a
-`SimulationRun`, and calls `evaluate_simulation(evaluation_type="trajectory")`:
-rubrics from `expected_states[*].state_rubrics` and `overall_rubrics` are judged
-over sliding windows of 10 messages (overlap 2) by the evaluator LLM; reward is
-1.0 iff all rubrics are met. Conversations that never terminate, hit `max_steps`
-(300) or `max_errors` (10), or produce invalid agent messages score 0, exactly
-as upstream. Per-rubric verdicts are saved to `/logs/verifier/result.json`.
-If the evaluator endpoint fails, the verifier exits non-zero (errored trial)
-instead of recording a false 0.
-
-## Oracle solutions
-
-VitaBench has no reference solutions. Following the adapter spec for such
-benchmarks, oracle trajectories are produced by running agents over the tasks
-and keeping conversations scored 1.0 **twice**: once live, and once more when
-the stored conversation is replayed and re-scored. Independent live runs never
-confirm each other (every conversation differs), so this takes two rounds, with
-candidates kept in a staging dir until they are confirmed. Tasks that never get
-a confirmed trajectory are completed with stronger models plus human review.
-From the adapters repo root:
-
-```bash
-# 1. Live agent runs
-PYTHONPATH="$PWD/src/vita-bench" uv run --project src/vita-bench harbor run -c src/vita-bench/run_vita-bench.yaml
-# 2. Stage one passing candidate per task (outside oracle/)
-python src/vita-bench/scripts/build_oracle.py jobs/<live-job> --min-passes 1 --out jobs/oracle-candidates --clean
-# 3. Generate tasks with the candidates and replay them through the verifier
-uv run --project src/vita-bench vita-bench --oracle-dir jobs/oracle-candidates \
-    --output-dir datasets/vita-bench-candidates --overwrite
-uv run --project src/vita-bench harbor run -p datasets/vita-bench-candidates -a oracle --job-name <replay-job>
-# 4. Promote only trajectories that passed live and on replay into a clean oracle/
-python src/vita-bench/scripts/build_oracle.py jobs/<live-job> jobs/<replay-job> --min-passes 2 --clean
-# 5. Re-generate the dataset with the confirmed oracle files and check it
-uv run --project src/vita-bench vita-bench --output-dir datasets/vita-bench --overwrite
-uv run --project src/vita-bench harbor run -p datasets/vita-bench -a oracle
-```
-
-`--clean` empties the output dir before writing, so a candidate that failed its
-replay never stays in `oracle/` (`--overwrite` only replaces files of accepted
-tasks). The script's self-check is `python3 -I src/vita-bench/scripts/test_build_oracle.py`.
-
-`solution/solve.sh` loads the stored trajectory into the sidecar through
-`POST /state`. That endpoint requires a per-task random token that only the
-sidecar image and `solution/` contain, so an agent cannot inject a conversation.
-The verifier then scores the trajectory with the official evaluator, like any agent run.
-
-**Status:** oracle trajectories are not yet built (requires API access; see
-Notes & Caveats).
-
 ## Comparison with Original Benchmark (Parity)
 
-Parity has not been run yet. Parity checks that the adapter grades like the
+Parity checks that the adapter grades like the
 original, not model performance, so it runs on a **5% subset: 20 of 400 tasks**
 (`--split parity`, list in `main.py: PARITY_TASK_IDS`): 5 tasks per domain
 (delivery, instore, ota, cross_domain), drawn once with `random.Random(20261120)`
@@ -252,7 +215,7 @@ evaluator, identical on both sides, 3 runs per side, metric = average reward
 
 | Agent | Model | Metric | Number of Runs | Dataset Size | Original Benchmark Performance | Harbor Adapter Performance |
 |-------|-------|--------|----------------|--------------|--------------------------------|----------------------------|
-| vita-llm-agent@1.0 | deepseek-v4.1-flash | Average Reward | 3 per side | 20 of 400 (5%, `--split parity`) | TBD | TBD |
+| vita-llm-agent@1.0 | deepseek-v4.1-flash | Success Rate (%) | 3 | 20 of 400 (5%, `--split parity`) | 33.33 ± 7.26 | 16.67 ± 8.33 |
 
 Reproduction:
 
@@ -275,11 +238,113 @@ PYTHONPATH="$PWD/src/vita-bench" uv run --project src/vita-bench harbor run -c s
 python3 src/vita-bench/parity/aggregate.py --original parity/original/<save_to> --harbor jobs/vita-bench-parity/<job-id>
 ```
 
-Both harnesses were smoke-tested end to end on 2 delivery tasks with
-`claude-haiku-5-5` as agent, user and evaluator. Both sides completed full
-conversations, and both scored 0/2 (haiku does not satisfy every rubric). This only shows that the pipeline works; it is not a parity result.
+Per-run success rates (20 tasks each): original 20.0 / 45.0 / 35.0, Harbor
+0.0 / 25.0 / 25.0. The run ranges overlap (the spec's matching criterion), but the
+means differ by a factor of two and the first Harbor run scored 0, so treat this as a
+weak match: with 20 binary tasks per run, a stochastic user simulator and a judge
+that flips on identical trajectories (see Oracle solutions), three runs do not
+separate the two sides. One Harbor trial (cross_domain 10807014, run 1) had no reward
+because the evaluator crashed on the judge's output; `aggregate.py` reports it as
+excluded. Runs were made on 2026-11-28 through an
+OpenAI-compatible gateway.
 
 ## Notes & Caveats
+
+### Oracle solutions
+
+VitaBench ships no reference trajectories, only the gold end state of each task
+(`expected_states[*].required_orders`) and the rubrics. `scripts/synthesize_oracle.py`
+turns that gold state into a conversation without calling an LLM: inside the upstream
+runtime image it replays the gold orders, bookings and reservations through the real
+tools, and before each action makes the lookups a careful agent would (store / product
+search, travel options, distances, weather, holidays, order history) and tells the user
+what the tools returned. `solution/solve.sh` loads the stored conversation into the
+sidecar through `POST /state` (token-gated: the per-task random token exists only in the
+sidecar image and `solution/`, so an agent cannot inject a conversation), and the
+verifier scores it with the unmodified upstream evaluator, like any agent run.
+
+```bash
+# 1. Synthesize candidates for every task (needs a generated dataset and the runtime image)
+podman run --rm -e OPENAI_API_KEY=unused -v "$PWD/src/vita-bench/scripts:/s:ro" \
+    -v "$PWD/datasets/vita-bench:/dataset:ro" -v "$PWD/jobs/oracle-candidates:/out" \
+    --entrypoint python3 <vita-runtime image> /s/synthesize_oracle.py --dataset /dataset --out /out
+# 2. Replay them through the verifier
+uv run --project src/vita-bench vita-bench --oracle-dir jobs/oracle-candidates \
+    --output-dir datasets/vita-bench-candidates --overwrite
+uv run --project src/vita-bench harbor run -p datasets/vita-bench-candidates -a oracle --job-name <replay-job>
+# 3. Keep only trajectories the judge scored 1.0
+python src/vita-bench/scripts/build_oracle.py jobs/<replay-job> --min-passes 1 --clean
+```
+
+`python3 src/vita-bench/scripts/synthesize_oracle.py --selftest` checks the time-window
+parsing; `python3 -I src/vita-bench/scripts/test_build_oracle.py` checks `build_oracle.py`.
+
+**Coverage: 249 of 400 tasks have an oracle trajectory that the official judge
+(`claude-haiku-5-5`) scored 1.0.** Tasks without one get `solve.sh` but no
+`oracle_trajectory.json`, and the oracle agent scores 0 on them.
+
+| Task set | Tasks | Oracle passes |
+|----------|-------|---------------|
+| delivery | 100 | 74 |
+| instore | 100 | 78 |
+| ota | 100 | 62 |
+| cross_domain | 100 | 35 |
+| **Total** | **400** | **249** |
+
+How to read this number:
+
+- **The judge is not deterministic.** 25 cross-domain tasks were judged twice on an
+  identical trajectory; the verdict differed on 8 of them. A rerun of the oracle will
+  therefore not reproduce 249 exactly, and a stored trajectory that passed once can
+  fail on another draw.
+- **Acceptance is "passed once".** The synthesizer was improved in several rounds; a
+  task's trajectory was frozen the first time the judge passed it, and later versions
+  were only tried on tasks still failing (ota tasks got up to two attempts).
+- **About 85 of the 151 uncovered tasks cannot pass with any replay of the gold state.**
+  Every unmet rubric of the failing tasks was read and checked against the task data
+  (list below). The rest are mostly rubrics about the *process* (compare options, tell
+  the user a fact) that the scripted conversation does not yet cover, plus judge
+  strictness. All 400 tasks stay in the dataset so that it matches upstream.
+- The upstream evaluator crashes when the judge returns a JSON list instead of an object
+  (`'list' object has no attribute 'get'`); such trials have no reward and were rerun.
+
+Upstream data problems found while building the oracle (task ids are upstream ids; these
+are documented, not patched, and affect the original benchmark equally):
+
+- **Gold order points at a store that is not in the task environment (15, cross_domain;
+  `environment.stores` is empty in 14):** 10807003, 10811013, 10806004, 10811007,
+  10811010, 10811011, 10808008, A0808006, A0807004, 10807013, A0805001, A0806003,
+  10808003, 10807011, 10811015.
+- **Gold contradicts its own rubric or the environment**, e.g. cross A0808002 (gold shop
+  tagged "Top-Rated", rubric wants "Featured Store"), 10807007 (gold books through
+  05-05, rubric check-out is May 5), A0808004, 10808011; instore 10826054 (no
+  restaurant within the required 1 km), 10826009, 10826018, 10826007, 10826131,
+  10826306, 10826031; ota 70807001, 70807010 (gold total 11520 vs rubric <= 5000),
+  70811005, A0812006, D0806004 (flights dated 2025, rubrics 2026), D0807006, D0807010,
+  D0808008, D0811001, D0811007, A0812005; delivery E0721002, 90721003, 30711002, 10721002.
+- **Gold lacks an order the rubrics require:** cross A0808003, 10807004, 10811017,
+  A0807005; ota D0808010.
+- **Inventory, clock or env data make a rubric impossible:** cross 10804001 (1 ticket
+  left, 2 needed), 10807005, 10807014, A0806003, 10808005, A0807008, 10808003, A0807010,
+  10811004; delivery (environment clock already past the required delivery window)
+  30711009, C0714001, E0717001, D0716002, H0716002, 10716001, 10721001, 40711005, B0714001.
+- **Rubric not verifiable from any tool output** (product records only carry name, price,
+  attributes, tags): instore 10826077, 10826206, 10826016, 10826029, 10826120; several
+  delivery rubrics about ingredients.
+- **Rubric text from another task / entity missing:** ota D0808006, D0808007, D0812002,
+  D0812009, D0811003. **Env weather contradicts the rubric:** ota D0811005, D0808009,
+  A0812007.
+- **Tool limits:** `create_hotel_order` books one room-night per call, so "quantity 2" /
+  "only one hotel order" rubrics cannot be met literally (ota 70811005, A0812006,
+  D0807012, D0811005); `get_holiday_date` returns 2025-02-15 for Lantern Festival 2025
+  (rubrics use 02-12).
+- **Malformed gold the synthesizer works around** (recorded per file in
+  `product_substitutions` / `skipped_orders`): empty `dispatch_time` on delivery orders,
+  times without seconds, date typos, ids with trailing spaces or stale prefixes, items
+  listed under the wrong entity, whole orders nested inside another order, order types
+  mislabelled.
+
+### Other notes
 
 - **LLM-judged, stochastic grading.** Both the user simulator and the evaluator
   are LLMs; expect run-to-run variance. Parity therefore compares means ± SEM
@@ -301,7 +366,7 @@ conversations, and both scored 0/2 (haiku does not satisfy every rubric). This o
 - **Integrity hardening.** The agent container contains no task definitions:
   upstream `data/vita/domains/*/tasks*.json`, which hold the hidden user goals and
   rubrics, are deleted at image build time, and the build fails if any rubric
-  file remains. Oracle replay is token-gated (see Oracle solutions).
+  file remains. Oracle replay is token-gated (see Oracle solutions above).
   `configure_run` can only tighten step/error limits, and `record_termination`
   accepts failure reasons only.
 - **No implicit judge.** `VITA_EVALUATOR_MODEL` has no default. The verifier
@@ -313,6 +378,11 @@ conversations, and both scored 0/2 (haiku does not satisfy every rubric). This o
   including the `Authorization` header (API key), into its simulation files.
   `run_original.sh` redacts it inside the container, refuses to copy unredacted
   output, and restricts the output's permissions.
+- **Gateway quirk seen in our oracle runs.** The gateway used for the judge sometimes
+  answered a `stream: false` request with an SSE stream, which the upstream evaluator
+  cannot parse. Oracle validation therefore ran behind a local pass-through that
+  reassembles such replies into the equivalent JSON body (model output unchanged); it
+  is not part of the adapter.
 - **Runtimes.** Verified on standard Docker (Docker 29 / Compose v5,
   [fork CI](https://github.com/Yiminnn/adapters/actions/runs/43840868444)).
   Rootless podman without a systemd user session never runs compose

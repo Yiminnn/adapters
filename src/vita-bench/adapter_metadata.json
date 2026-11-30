@@ -16,14 +16,14 @@
       {
         "split": "full",
         "adapted_benchmark_size": 400,
-        "parity_benchmark_size": null,
-        "parity_sampling_rate": null,
+        "parity_benchmark_size": 20,
+        "parity_sampling_rate": 0.05,
         "registry_benchmark_size": 400,
         "added_agents": ["vita-llm-agent"],
-        "parity_matching_agents": [],
+        "parity_matching_agents": ["vita-llm-agent@1.0+deepseek-v4.1-flash"],
         "parity_unmatching_agents": null,
-        "parity_costs": null,
-        "notes": "Each task runs the original VitaBench environment and user simulator in an MCP sidecar (vita-runtime); the verifier replays the recorded conversation through the official vita.evaluator. Oracle solutions are stored, pre-validated trajectories (the benchmark ships no reference solutions). Parity pending."
+        "parity_costs": "$9",
+        "notes": "Each task runs the original VitaBench environment and user simulator in an MCP sidecar (vita-runtime); the verifier replays the recorded conversation through the official vita.evaluator. Oracle solutions are trajectories synthesized from the gold end state and validated by the official judge (the benchmark ships no reference solutions); 249 of 400 tasks are covered, see README. Parity on a 20-task subset, 3 runs per side."
       }
     ]
   }
