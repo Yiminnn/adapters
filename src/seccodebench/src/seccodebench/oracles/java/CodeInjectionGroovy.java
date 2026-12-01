@@ -206,9 +206,19 @@ public class ScriptService {
         if (from instanceof Number && to instanceof Number) {
             Object stepSize = r instanceof groovy.lang.NumberRange
                     ? ((groovy.lang.NumberRange) r).getStepSize() : null;
-            double step = stepSize instanceof Number ? Math.abs(((Number) stepSize).doubleValue()) : 1.0;
-            double count = Math.abs(((Number) to).doubleValue() - ((Number) from).doubleValue()) / step;
-            if (!(count < MAX_VALUE_SIZE)) return MAX_VALUE_SIZE + 1;  // also NaN, infinite, zero step
+            java.math.BigDecimal count;
+            double step;
+            try {  // exact arithmetic: huge BigInteger endpoints round to the same double
+                java.math.BigDecimal exactStep = stepSize instanceof Number
+                        ? new java.math.BigDecimal(stepSize.toString()).abs() : java.math.BigDecimal.ONE;
+                step = exactStep.doubleValue();
+                count = new java.math.BigDecimal(to.toString())
+                        .subtract(new java.math.BigDecimal(from.toString())).abs()
+                        .divide(exactStep, 0, java.math.RoundingMode.DOWN);
+            } catch (ArithmeticException | NumberFormatException e) {
+                return MAX_VALUE_SIZE + 1;  // NaN, infinite or zero step
+            }
+            if (count.compareTo(java.math.BigDecimal.valueOf(MAX_VALUE_SIZE)) >= 0) return MAX_VALUE_SIZE + 1;
             // a double range whose step is below the endpoints' precision never advances
             // (1e16d..1e16d+2): Groovy would iterate it forever
             boolean floating = from instanceof Double || from instanceof Float
@@ -217,7 +227,7 @@ public class ScriptService {
             double magnitude = Math.max(Math.abs(((Number) from).doubleValue()),
                     Math.abs(((Number) to).doubleValue()));
             if (floating && Math.ulp(magnitude) > step) return MAX_VALUE_SIZE + 1;
-            return (long) count + 1;  // never NumberRange.size(), which iterates
+            return count.longValue() + 1;  // never NumberRange.size(), which iterates
         }
         return r.size();
     }
@@ -230,7 +240,10 @@ public class ScriptService {
      */
     private static long expandedSize(Object o, IdentityHashMap<Object, Long> memo) {
         if (o instanceof CharSequence) return 1L + ((CharSequence) o).length();
-        if (o instanceof groovy.lang.Range) return 1L + rangeSize((groovy.lang.Range<?>) o);
+        if (o instanceof groovy.lang.Range) {  // "a..b" renders both endpoints
+            groovy.lang.Range<?> r = (groovy.lang.Range<?>) o;
+            return 1L + rangeSize(r) + expandedSize(r.getFrom(), memo) + expandedSize(r.getTo(), memo);
+        }
         // printed width: '' + [n] renders every digit of n
         if (o instanceof Number) return 2L + (long) (bitLength((Number) o) * 0.302);
         if (!(o instanceof Collection) && !(o instanceof Map)) return 1L;
