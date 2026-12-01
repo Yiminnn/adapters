@@ -241,7 +241,10 @@ python3 src/vita-bench/parity/aggregate.py --original parity/original/<save_to> 
 Per-run success rates (20 tasks each): original 20.0 / 45.0 / 35.0, Harbor
 0.0 / 25.0 / 25.0. The run ranges overlap, which is the spec's matching criterion,
 but this is a weak match and should be read with the findings below. Runs were made
-on 2026-11-28 through one OpenAI-compatible gateway.
+on 2026-11-28 through one OpenAI-compatible gateway. Raw outputs of both sides are at
+<https://huggingface.co/datasets/yiminn/vita-bench-parity-experiments> (a mirror: pushes to
+`harborframework/parity-experiments` are rejected while that repo is over the Hub's
+file-count limit; discussion #333 there is open for them).
 
 What a per-trial comparison of the 120 trials showed:
 
