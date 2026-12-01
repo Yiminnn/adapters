@@ -54,4 +54,18 @@ with tempfile.TemporaryDirectory() as d:
                         "--harbor", str(job), "--strict"], capture_output=True, text=True)
     assert r.returncode != 0 and "cohorts differ" in (r.stderr + r.stdout), r
 
+with tempfile.TemporaryDirectory() as d:
+    # A repetition in which every trial errored must not silently disappear.
+    d = Path(d)
+    orig = d / "orig.json"
+    orig.write_text(json.dumps({"simulations": [
+        {"task_id": "A1", "trial": i, "reward_info": {"reward": 1.0}} for i in range(3)]}))
+    job = d / "job"
+    harbor_trial(job, "a__r0", "vita-delivery-a1", 0, 1.0)
+    harbor_trial(job, "a__r1", "vita-delivery-a1", 1, 1.0)
+    harbor_trial(job, "a__r2", "vita-delivery-a1", 2, None, exc=True)
+    r = subprocess.run([sys.executable, "-I", str(HERE / "aggregate.py"), "--original", str(orig),
+                        "--harbor", str(job)], capture_output=True, text=True)
+    assert r.returncode != 0 and "no graded trial in harbor run 2" in (r.stderr + r.stdout), r
+
 print("aggregate.py self-check OK")

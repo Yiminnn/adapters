@@ -45,10 +45,11 @@ def original_runs(paths: list[Path], keep: set[str] | None) -> dict[int, dict[st
             tid = str(s["task_id"]).lower()  # Harbor dir names are lowercased; compare canonically
             if keep and tid not in keep:
                 continue
+            run = runs[int(s.get("trial") or 0)]  # keep the repetition even if nothing in it is graded
             reward = (s.get("reward_info") or {}).get("reward")
             if reward is None:
                 continue
-            runs[int(s.get("trial") or 0)][tid] = float(reward)
+            run[tid] = float(reward)
     return runs
 
 
@@ -63,6 +64,7 @@ def harbor_runs(job_dirs: list[Path], keep: set[str] | None) -> tuple[dict[int, 
             if keep and tid not in keep:
                 continue
             idx = int(((cfg.get("agent") or {}).get("kwargs") or {}).get("vita_trial_index") or 0)
+            runs[idx]  # keep the repetition even if every trial in it errored
             reward_file = trial / "verifier" / "reward.txt"
             result_file = trial / "result.json"
             exc = json.loads(result_file.read_text()).get("exception_info") if result_file.is_file() else None
@@ -97,6 +99,9 @@ def main() -> None:
     # Every run on both sides must score the same task population, otherwise the runs are
     # not comparable repetitions. Restrict to the cohort present in all runs (or fail).
     all_runs = [("original", i, r) for i, r in sorted(orig.items())] + [("harbor", i, r) for i, r in sorted(harb.items())]
+    empty = [f"{side} run {i}" for side, i, r in all_runs if not r]
+    if empty:  # a repetition without a single graded task is missing data, not a 0-task cohort
+        raise SystemExit(f"aborting: no graded trial in {', '.join(empty)} (re-run it)")
     cohort = set.intersection(*(set(r) for _, _, r in all_runs)) if all_runs else set()
     union = set().union(*(set(r) for _, _, r in all_runs)) if all_runs else set()
     if cohort != union:

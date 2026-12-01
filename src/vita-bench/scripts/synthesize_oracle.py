@@ -2423,6 +2423,8 @@ def main() -> None:
         "--tasks", nargs="*", help="Harbor task dir names (default: all)"
     )
     args = parser.parse_args()
+    # _bootstrap() changes directory: pin relative paths to where the caller ran the script
+    args.dataset, args.out = args.dataset.resolve(), args.out.resolve()
     _bootstrap()
 
     report = []
