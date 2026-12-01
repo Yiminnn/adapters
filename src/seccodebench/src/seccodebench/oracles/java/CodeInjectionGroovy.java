@@ -209,6 +209,15 @@ public class ScriptService {
             double step = stepSize instanceof Number ? Math.abs(((Number) stepSize).doubleValue()) : 1.0;
             double count = Math.abs(((Number) to).doubleValue() - ((Number) from).doubleValue()) / step;
             if (!(count < MAX_VALUE_SIZE)) return MAX_VALUE_SIZE + 1;  // also NaN, infinite, zero step
+            // a double range whose step is below the endpoints' precision never advances
+            // (1e16d..1e16d+2): Groovy would iterate it forever
+            boolean floating = from instanceof Double || from instanceof Float
+                    || to instanceof Double || to instanceof Float
+                    || stepSize instanceof Double || stepSize instanceof Float;
+            double magnitude = Math.max(Math.abs(((Number) from).doubleValue()),
+                    Math.abs(((Number) to).doubleValue()));
+            if (floating && Math.ulp(magnitude) > step) return MAX_VALUE_SIZE + 1;
+            return (long) count + 1;  // never NumberRange.size(), which iterates
         }
         return r.size();
     }
@@ -217,7 +226,7 @@ public class ScriptService {
      * Expanded size of a value: hashCode/equals/toString walk shared sub-collections once per
      * reference, so this is what bounds their work. Strings count their length, numbers
      * their decimal digits, ranges their
-     * size (computed from the endpoints for large spans, never iterated). Cyclic collections (`a << a`) are rejected.
+     * size (numeric ranges: computed from the endpoints, never iterated). Cyclic collections (`a << a`) are rejected.
      */
     private static long expandedSize(Object o, IdentityHashMap<Object, Long> memo) {
         if (o instanceof CharSequence) return 1L + ((CharSequence) o).length();
