@@ -99,6 +99,9 @@ def main() -> None:
     # Every run on both sides must score the same task population, otherwise the runs are
     # not comparable repetitions. Restrict to the cohort present in all runs (or fail).
     all_runs = [("original", i, r) for i, r in sorted(orig.items())] + [("harbor", i, r) for i, r in sorted(harb.items())]
+    if len(orig) != len(harb):  # a whole repetition is absent on one side (job omitted or interrupted)
+        raise SystemExit(f"aborting: {len(orig)} original repetition(s) vs {len(harb)} Harbor repetition(s); "
+                         "run the missing repetition before reporting parity")
     empty = [f"{side} run {i}" for side, i, r in all_runs if not r]
     if empty:  # a repetition without a single graded task is missing data, not a 0-task cohort
         raise SystemExit(f"aborting: no graded trial in {', '.join(empty)} (re-run it)")

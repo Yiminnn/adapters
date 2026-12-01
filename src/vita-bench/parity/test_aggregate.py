@@ -69,3 +69,17 @@ with tempfile.TemporaryDirectory() as d:
     assert r.returncode != 0 and "no graded trial in harbor run 2" in (r.stderr + r.stdout), r
 
 print("aggregate.py self-check OK")
+
+# A repetition that is absent on one side (no trial records at all) must abort, not shrink the mean.
+with tempfile.TemporaryDirectory() as d:
+    d = Path(d)
+    orig = d / "orig.json"
+    orig.write_text(json.dumps({"simulations": [
+        {"task_id": "A0812003", "trial": tr, "reward_info": {"reward": 1.0}} for tr in (0, 1, 2)]}))
+    job = d / "job"
+    harbor_trial(job, "a__0", "vita-cross-a0812003", 0, 1.0)
+    harbor_trial(job, "a__1", "vita-cross-a0812003", 1, 1.0)
+    r = subprocess.run([sys.executable, "-I", str(HERE / "aggregate.py"), "--original", str(orig),
+                        "--harbor", str(job)], capture_output=True, text=True)
+    assert r.returncode != 0 and "3 original repetition(s) vs 2 Harbor repetition(s)" in r.stderr, r.stderr
+print("missing-repetition check ok")
