@@ -240,9 +240,10 @@ public class ScriptService {
      */
     private static long expandedSize(Object o, IdentityHashMap<Object, Long> memo) {
         if (o instanceof CharSequence) return 1L + ((CharSequence) o).length();
-        if (o instanceof groovy.lang.Range) {  // "a..b" renders both endpoints
+        if (o instanceof groovy.lang.Range) {  // every element is about as wide as the wider endpoint
             groovy.lang.Range<?> r = (groovy.lang.Range<?>) o;
-            return 1L + rangeSize(r) + expandedSize(r.getFrom(), memo) + expandedSize(r.getTo(), memo);
+            long width = Math.max(expandedSize(r.getFrom(), memo), expandedSize(r.getTo(), memo));
+            return 1L + rangeSize(r) * Math.max(1L, width);
         }
         // printed width: '' + [n] renders every digit of n
         if (o instanceof Number) return 2L + (long) (bitLength((Number) o) * 0.302);
@@ -289,6 +290,10 @@ public class ScriptService {
         }
         if (left instanceof Number && right instanceof Number) {
             double l = bitLength((Number) left), r = Math.abs(((Number) right).doubleValue());
+            // Groovy narrows a shift distance to int: 3294967296 becomes -1000000000
+            if (method.contains("Shift") && !(r <= MAX_POWER_BITS)) {
+                throw new SecurityException("Script result exceeds the size limit");
+            }
             double bits = method.equals("power") ? l * r
                     : method.equals("leftShift") ? l + r
                     // x >> -n is x << n for BigInteger
