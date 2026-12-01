@@ -73,4 +73,8 @@ with tempfile.TemporaryDirectory() as d:
     kept = json.loads((oracle / "delivery" / "1.json").read_text())
     assert kept["messages"] == s1["messages"], "must keep the replay-confirmed trajectory"
 
+    # Overlapping inputs (jobs and jobs/live) visit each trial twice: still one pass, not two.
+    out = run(script, d / "jobs", live, "--min-passes", "2", "--out", d / "dup", "--dry-run")
+    assert "Wrote 1 oracle" in out, out  # only task 1 (live + replay), as without the overlap
+
 print("test_build_oracle: OK")

@@ -66,8 +66,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("job_dirs", nargs="+", type=Path)
     parser.add_argument("--min-passes", type=int, default=1)
-    parser.add_argument("--out", type=Path, default=ORACLE_DIR, help="output dir (default: oracle/)")
-    parser.add_argument("--overwrite", action="store_true", help="replace files of accepted tasks")
+    parser.add_argument(
+        "--out", type=Path, default=ORACLE_DIR, help="output dir (default: oracle/)"
+    )
+    parser.add_argument(
+        "--overwrite", action="store_true", help="replace files of accepted tasks"
+    )
     parser.add_argument(
         "--clean",
         action="store_true",
@@ -81,8 +85,14 @@ def main() -> None:
     candidates: dict[tuple[str, str], list[tuple[int, Path]]] = defaultdict(list)
     pass_counts: dict[str, int] = defaultdict(int)
 
+    seen: set[Path] = (
+        set()
+    )  # overlapping inputs (jobs, jobs/run-1) must not count a trial twice
     for job_dir in args.job_dirs:
         for state_path in job_dir.rglob("verifier/vita_runtime_state.json"):
+            if state_path.resolve() in seen:
+                continue
+            seen.add(state_path.resolve())
             trial_dir = state_path.parent.parent
             reward = _reward(trial_dir)
             if reward is None or reward < 1.0:

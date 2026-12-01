@@ -880,6 +880,8 @@ class Builder:
                 self._settle(ids, otype, o, text)
         elif otype == "hotel":
             self.call("get_ota_hotel_info", hotel_id=store)
+            # the hotel's tags and distances next to the booking, as for every other order type
+            self._recap(store, [self._resolve(store, p) for p in products])
             for p in products:
                 p = dict(p, product_id=self._resolve(store, p))
                 for _ in range(
@@ -908,6 +910,11 @@ class Builder:
                     f"{self._ename(store)} for {len(nights)} night(s): check-in {nights[0]}, "
                     f"check-out {out_day}.",
                 )
+                self.done.append(
+                    f"hotel stay at {self._ename(store)}: {rooms} room(s), check-in "
+                    f"{nights[0]}, check-out {out_day} ({n_orders} one-night orders)"
+                )
+                return [i for i in ids if i]
         elif otype in {"attraction", "flight", "train"}:
             info_arg = {
                 "attraction": "attraction_id",
@@ -2003,6 +2010,7 @@ class Builder:
             return (lat, lon) if abs(lat) > 90 >= abs(lon) else (lon, lat)
 
         uniq, seen_xy = [], set()
+        first_name: dict[tuple[float, ...], str] = {}
         for (
             aname,
             a,
@@ -2011,6 +2019,10 @@ class Builder:
             if key not in seen_xy:
                 seen_xy.add(key)
                 uniq.append((aname, a))
+                first_name[key] = aname
+            elif aname in gold_names:  # the user's own location is the chosen hotel
+                uniq = [(aname, x) if n == first_name[key] else (n, x) for n, x in uniq]
+                first_name[key] = aname
         import math
 
         def near(
@@ -2056,12 +2068,14 @@ class Builder:
                     self._dist.setdefault(cid, []).append(f"{aname}: {text} m")
         # "the metro station closest to the hotel": user locations that are stations, from
         # each gold place
-        if re.search(
+        if "metro" not in self._dist_done and re.search(
             r"(?:nearest|closest)[^.]*(?:station|metro)|(?:station|metro)[^.]*(?:nearest|closest)",
             " ".join(self.rubrics()),
             re.IGNORECASE,
         ):
-            for aname, a in [u for u in uniq if u[0] in gold_names][:3]:
+            self._dist_done.add("metro")  # once, not per table
+            for aname, a in [u for u in uniq if u[0] in gold_names]:
+                found: list[tuple[float, str]] = []
                 for x in loc if isinstance(loc, list) else [loc]:
                     if x is None or not re.search(
                         r"station|metro", str(getattr(x, "address", "")), re.IGNORECASE
@@ -2075,8 +2089,15 @@ class Builder:
                         longitude2=lon2,
                         latitude2=lat2,
                     )
-                    if text:
+                    num = re.search(r"\d+(?:\.\d+)?", text or "")
+                    if num:
                         lines.append(f"- {aname} -> {self._label(x)}: {text} m")
+                        found.append((float(num.group()), self._label(x)))
+                if len(found) > 1:
+                    d, name = min(found)
+                    lines.append(
+                        f"- So the station nearest to {aname} is {name} ({d:g} m)."
+                    )
         # "nearest station to X": measure every station of the environment from each anchor
         seen_st: set[tuple[float, float]] = set()
         if stations and re.search(
@@ -2124,6 +2145,57 @@ class Builder:
                     return f"{name} ({addr})"
         return addr
 
+    def negative_findings(self) -> None:
+        """'Check if the gym has a two-person package without instruction; the result is no':
+        list the chosen shop's packages and say that none carries all of those words in its
+        name or tags. Stated only when that is true of the product records."""
+        said = set()
+        for r in self.rubrics():
+            m = re.search(
+                r"(?:inquire|check|ask)\w* (?:if|whether) (.+?),? (?:and )?(?:since |so )?"
+                r"(?:the )?result is (?:no|none|negative)",
+                r,
+                re.IGNORECASE,
+            )
+            if not m:
+                continue
+            for sid in sorted(
+                x
+                for x in self._gold_ids
+                if x in (getattr(self.db, "shops", None) or {})
+            ):
+                items = self._store_products(sid)
+                blobs = [
+                    " ".join([self._iname(i), *(self._attr(i, "tags") or [])]).lower()
+                    for i in items
+                ]
+                vocab = " ".join(blobs)
+                words = [
+                    w
+                    for w in dict.fromkeys(re.findall(r"[a-z]{3,}", m.group(1).lower()))
+                    if w in vocab and w not in self._STOP
+                ]
+                if len(words) < 2 or (sid, tuple(words)) in said:
+                    continue
+                if any(all(w in b for w in words) for b in blobs):
+                    continue  # some package does match: not a "no"
+                said.add((sid, tuple(words)))
+                self._try(
+                    "instore_product_search_recommend",
+                    keywords=[self._iname(i) for i in items[:8]],
+                )
+                self.say(
+                    "assistant",
+                    f"I checked the packages of {self._ename(sid)} for "
+                    f'"{m.group(1).strip()}": none of them lists all of '
+                    f"{', '.join(words)} in its name or tags, so the answer is no. Its packages: "
+                    + "; ".join(
+                        f"{self._iname(i)} [{', '.join(self._attr(i, 'tags') or [])}]"
+                        for i in items[:8]
+                    )
+                    + ".",
+                )
+
     def _rubric_addresses(self) -> list[str]:
         """Street addresses a distance rubric measures from ('within 3km of <address>')."""
         out = []
@@ -2154,9 +2226,20 @@ class Builder:
             for eid, e in (getattr(self.db, t, None) or {}).items()
             if self._loc(e) is not None
         ]
+        gold_tags = " ".join(
+            str(t).lower()
+            for tb in self.TABLES
+            for eid, e in (getattr(self.db, tb, None) or {}).items()
+            if eid in getattr(self, "_gold_ids", ())
+            for t in getattr(e, "tags", None) or []
+        )
         keep = []
         for a in dict.fromkeys(out):
             w = set(re.findall(r"\w{3,}", a.lower()))
+            # "Opposite the Visitor Center" on the chosen hotel already places it; the
+            # geocoder resolves such landmark names to arbitrary points
+            if " ".join(a.lower().split()[-2:]) in gold_tags:
+                continue
             # a neighbour in the same building shares most address words; only the place the
             # address text itself names is "its own address"
             if not any(
@@ -2516,6 +2599,7 @@ class Builder:
         self.survey()
         self.requested_cancels()
         self.requested_notes()
+        self.negative_findings()
         for o in orders:
             self.order(o)
         self.conclusions()

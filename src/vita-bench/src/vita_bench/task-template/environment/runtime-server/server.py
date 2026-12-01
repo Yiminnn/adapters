@@ -300,11 +300,12 @@ class VitaRuntime:
                 user_message, self.user_state = self.user.generate_next_message(
                     current, self.user_state
                 )
+                # an invalid simulator message is an infrastructure failure too, not a loss
+                user_message.validate()
             except Exception as exc:
                 self.infra_error = f"user_simulator: {type(exc).__name__}: {exc}"
                 self._write_state()
                 raise
-            user_message.validate()
             self.messages.append(self._stamp(user_message))
             if UserSimulator.is_stop(user_message):
                 self.termination_reason = TerminationReason.USER_STOP.value
