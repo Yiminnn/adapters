@@ -313,11 +313,11 @@ reproduces those 232 files only up to the statements added later. Tasks without 
 
 | Task set | Tasks | Oracle passes | Judged, not passed | No verdict |
 |----------|-------|---------------|--------------------|------------|
-| delivery | 100 | 77 | 22 | 1 |
-| instore | 100 | 84 | 14 | 2 |
-| ota | 100 | 76 | 18 | 6 |
-| cross_domain | 100 | 50 | 40 | 10 |
-| **Total** | **400** | **287** | **94** | **19** |
+| delivery | 100 | 77 | 23 | 0 |
+| instore | 100 | 84 | 16 | 0 |
+| ota | 100 | 76 | 21 | 3 |
+| cross_domain | 100 | 50 | 47 | 3 |
+| **Total** | **400** | **287** | **107** | **6** |
 
 How to read this number:
 
