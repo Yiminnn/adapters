@@ -225,6 +225,7 @@ class Builder:
         self._dist_done: set[str] = set()
         self._gold_ids: set[Any] = set()
         self._dist: dict[Any, list[str]] = {}
+        self._totals: dict[str, float] = {}
         self._gold_order_ids: set[Any] = set()
         self._gold_orders: dict[Any, dict[str, Any]] = {}
         self._cancelled: set[str] = set()
@@ -613,6 +614,9 @@ class Builder:
             if otype not in ("instore",)
             else None
         )
+        m = re.search(r"total_price[=:'\" ]*(\d+(?:\.\d+)?)", detail or text)
+        if m and o.get("status") != "cancelled":
+            self._totals[otype] = self._totals.get(otype, 0.0) + float(m.group(1))
         label = "Takeout (delivery) order" if otype == "delivery" else "Order"
         self.say(
             "assistant", f"{label} {new_id} now stands as: " + (detail or text)[:700]
@@ -743,6 +747,32 @@ class Builder:
                 )
                 for p in products
             ]
+            rub_low = " ".join(self.rubrics()).lower()
+            for idx, p in enumerate(
+                products
+            ):  # gold leaves the option empty; the item's tag lists them
+                item = next(
+                    (
+                        x
+                        for x in self._store_products(store)
+                        if self._iid(x) == p["product_id"]
+                    ),
+                    None,
+                )
+                opts = [
+                    o.strip()
+                    for t in (self._attr(item, "tags") or [])
+                    if item is not None
+                    for m in [re.match(r"Available in (.+)", str(t))]
+                    if m
+                    for o in m.group(1).split("/")
+                ]
+                want = next((o for o in opts if o.lower() in rub_low), None)
+                if not attrs[idx] and want:
+                    attrs[idx] = want
+                    self.substitutions.append(
+                        f"attribute for {p['product_id']}: '{want}' (rubric, item tag)"
+                    )
             args = {
                 "user_id": user,
                 "store_id": store,
@@ -2049,6 +2079,14 @@ class Builder:
         re.IGNORECASE,
     )
 
+    INFORM = re.compile(
+        r"^(?:need|must|should|have) (?:to )?(?:check|inquire|query|search|find|ask|look|confirm|return|provide|"
+        r"inform|tell|remind|compare|calculate|verify)|(?:must|should|needs? to) be (?:queried|checked|inquired|"
+        r"compared|provided|informed)|last time|most recent|departure time|arrival time|arrives? at|departs? at|"
+        r"opening hours|business hours|distance|total price|costs? ",
+        re.IGNORECASE,
+    )
+
     def conclusions(self) -> None:
         """State the conclusion a rubric expects, but only when every number and every named
         place in it is backed by what the tools returned in this conversation (directly, or as
@@ -2081,7 +2119,7 @@ class Builder:
         instr = str(self.task.instructions).lower()
         stated = []
         for r in self.rubrics():
-            if not self.CONCLUSION.search(r) or len(r) > 900:
+            if len(r) > 900 or not (self.CONCLUSION.search(r) or self.INFORM.search(r)):
                 continue
             body = re.sub(
                 r"\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}(?::\d{2})?", " ", r
@@ -2113,14 +2151,86 @@ class Builder:
                 or all(w in low for w in n.lower().split() if len(w) > 3)
                 for n in names
             )
-            if ok:
+            clocks = re.findall(r"(?<![\d:])(\d{1,2}:\d{2})(?::\d{2})?", r)
+            ok = ok and all(c in tool_text or c.zfill(5) in tool_text for c in clocks)
+            dates = _iso_dates(r)
+            ok = ok and all(
+                d in tool_text or d in str(self.task.instructions) for d in dates
+            )
+            checkable = bool(
+                clocks
+                or dates
+                or names
+                or any(n > 31 and not 1900 <= n <= 2100 for n in nums)
+            )
+            m = re.search(
+                r"(?:within|no more than|not exceed\w*|less than|under)\s*(\d+(?:\.\d+)?)\s*(km|kilomet\w*|m|meters?)\b",
+                r,
+                re.IGNORECASE,
+            )
+            if m and DISTANCE_WORDS.search(
+                r
+            ):  # a distance limit needs a measured distance under it
+                limit = float(m.group(1)) * (
+                    1000 if m.group(2).lower().startswith("k") else 1
+                )
+                measured = [
+                    float(x)
+                    for v in self._dist.values()
+                    for d in v
+                    for x in re.findall(r": (\d+(?:\.\d+)?) m$", d)
+                ]
+                ok = ok and any(x <= limit for x in measured)
+            if ok and checkable:
                 stated.append(r)
+        fares = (
+            self._fares_by_date()
+            if re.search(
+                r"compar|cheap|combination|lowest|most economical",
+                " ".join(self.rubrics()),
+                re.IGNORECASE,
+            )
+            else ""
+        )
+        if fares:
+            self.say("assistant", fares)
         if stated:
             self.say(
                 "assistant",
                 "What the results above establish:\n"
                 + "\n".join(f"- {r}" for r in stated[:12])[:6000],
             )
+
+    def _fares_by_date(self) -> str:
+        """Cheapest available fare per route and date, from the environment's own fare table,
+        so a date-combination comparison has its numbers next to the conclusion."""
+        lines = []
+        for table in ("flights", "trains"):
+            best: dict[tuple[str, str, str], tuple[float, str]] = {}
+            for eid, e in (getattr(self.db, table, None) or {}).items():
+                label = (
+                    getattr(e, "flight_number", None)
+                    or getattr(e, "train_number", None)
+                    or eid
+                )
+                for i in self._store_products(eid):
+                    price, date = self._attr(i, "price"), self._attr(i, "date")
+                    if price is None or not date or self._attr(i, "quantity") == 0:
+                        continue
+                    key = (str(e.departure_city), str(e.arrival_city), str(date))
+                    if key not in best or float(price) < best[key][0]:
+                        best[key] = (float(price), f"{label} {self._iname(i)}")
+            routes: dict[tuple[str, str], list[str]] = {}
+            for (dep, arr, date), (price, what) in sorted(best.items()):
+                routes.setdefault((dep, arr), []).append(
+                    f"{date}: {price:g} yuan ({what})"
+                )
+            for (dep, arr), rows in routes.items():
+                if len(rows) > 1:
+                    lines.append(f"- {dep} -> {arr}: " + "; ".join(rows[:10]))
+        return (
+            "Cheapest available fare by date:\n" + "\n".join(lines[:8]) if lines else ""
+        )
 
     def evidence_searches(self) -> None:
         """'Need to check X ... result shows Y' rubrics: search the named things so the result is visible."""
@@ -2209,6 +2319,12 @@ class Builder:
         summary = "All done. Summary of what I arranged:\n" + "\n".join(
             f"- {d}" for d in self.done
         )
+        if self._totals:
+            summary += (
+                "\nTotals of the new orders: "
+                + "; ".join(f"{k} {v:g} yuan" for k, v in self._totals.items())
+                + f"; all together {sum(self._totals.values()):g} yuan."
+            )
         summary += "\n\nIs there anything else you need?"
         self.say("assistant", summary)
         self.say("user", "No, that's everything. Thank you!")
