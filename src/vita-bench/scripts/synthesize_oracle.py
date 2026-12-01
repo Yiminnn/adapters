@@ -1564,9 +1564,28 @@ class Builder:
             if key not in seen_xy:
                 seen_xy.add(key)
                 uniq.append((aname, a))
+        import math
+
+        def near(
+            a: Any, c: Any
+        ) -> float:  # same great-circle formula as the tool; only to rank
+            (lo1, la1), (lo2, la2) = ll(a), ll(c.location)
+            lo1, la1, lo2, la2 = map(math.radians, (lo1, la1, lo2, la2))
+            h = (
+                math.sin((la2 - la1) / 2) ** 2
+                + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+            )
+            return 2 * math.asin(math.sqrt(h))
+
         lines = []
-        for aname, a in uniq[:5]:
-            for cid, c in cands:
+        for aname, a in uniq[:4]:
+            # every gold place plus the three nearest alternatives: enough to show "closest" /
+            # "within N km" without filling whole judge windows with bare numbers
+            others = sorted(
+                (x for x in cands if x[0] not in self._gold_ids),
+                key=lambda x: near(a, x[1]),
+            )[:3]
+            for cid, c in [x for x in cands if x[0] in self._gold_ids] + others:
                 if c.location is a or tuple(
                     round(v, 4) for v in ll(c.location)
                 ) == tuple(round(v, 4) for v in ll(a)):

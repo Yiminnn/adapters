@@ -63,7 +63,7 @@ reports success rate (average reward) per task set.
   container against the MCP runtime, with upstream seed derivation per trial.
 - Oracle solutions are trajectories synthesized from the gold end state and
   validated by the official judge (the benchmark ships no reference solutions);
-  249 of 400 tasks are covered. See "Oracle solutions" under Notes & Caveats.
+  224 of 400 tasks are covered. See "Oracle solutions" under Notes & Caveats.
 
 ### How it is graded
 
@@ -239,14 +239,34 @@ python3 src/vita-bench/parity/aggregate.py --original parity/original/<save_to> 
 ```
 
 Per-run success rates (20 tasks each): original 20.0 / 45.0 / 35.0, Harbor
-0.0 / 25.0 / 25.0. The run ranges overlap (the spec's matching criterion), but the
-means differ by a factor of two and the first Harbor run scored 0, so treat this as a
-weak match: with 20 binary tasks per run, a stochastic user simulator and a judge
-that flips on identical trajectories (see Oracle solutions), three runs do not
-separate the two sides. One Harbor trial (cross_domain 10807014, run 1) had no reward
-because the evaluator crashed on the judge's output; `aggregate.py` reports it as
-excluded. Runs were made on 2026-11-28 through an
-OpenAI-compatible gateway.
+0.0 / 25.0 / 25.0. The run ranges overlap, which is the spec's matching criterion,
+but this is a weak match and should be read with the findings below. Runs were made
+on 2026-11-28 through one OpenAI-compatible gateway.
+
+What a per-trial comparison of the 120 trials showed:
+
+- **The sample cannot separate the two sides.** With 20 binary tasks per run and a
+  success rate near 25%, one run varies by about 10 points from sampling alone, and
+  the judge itself flips on identical trajectories (8 of 25 in an oracle re-judge).
+  The observed 16.7-point gap is about 1.5 standard errors.
+- **No adaptation difference was found.** Conversations have the same shape on both
+  sides (median 49.5 vs 51 messages), with the same task text, agent system prompt
+  and user-simulator guidelines.
+- **Both sides mostly converse in Chinese.** `deepseek-v4.1-flash` as user simulator
+  opens in Chinese in about 75% of trials on both sides (original 45/60, Harbor
+  47/61) although tasks and prompts are English; the agent then queries the English
+  environment with Chinese addresses and city names and gets tool errors. This lowers
+  both scores equally and is a property of the model choice, not of the adapter.
+- **Harbor run 1 (0/20):** 16 trials are complete conversations that the judge failed
+  on some rubrics, 3 ended early (`too_many_errors` / `invalid_agent_message`, scored
+  0 by upstream rules) and 1 (cross_domain 10807014) had no reward because the
+  evaluator crashed on the judge's output. That trial was re-run once in a separate
+  job; `aggregate.py` drops the errored trial and uses the re-run (scored 0), so every
+  run on both sides covers all 20 tasks. Early terminations for
+  `too_many_errors` are 12 on Harbor vs 7 on the original across all runs; too few to
+  conclude anything.
+- A larger parity subset (the closest adapter, tau3-bench, used its full 375 tasks)
+  would be needed to confirm the match; it was not run.
 
 ## Notes & Caveats
 
@@ -279,65 +299,57 @@ python src/vita-bench/scripts/build_oracle.py jobs/<replay-job> --min-passes 1 -
 `python3 src/vita-bench/scripts/synthesize_oracle.py --selftest` checks the time-window
 parsing; `python3 -I src/vita-bench/scripts/test_build_oracle.py` checks `build_oracle.py`.
 
-**Coverage: 249 of 400 tasks have an oracle trajectory that the official judge
-(`claude-haiku-5-5`) scored 1.0.** Tasks without one get `solve.sh` but no
-`oracle_trajectory.json`, and the oracle agent scores 0 on them.
+**Coverage: 224 of 400 tasks have an oracle trajectory that the official judge
+(`claude-haiku-5-5`) scored 1.0.** All trajectories come from one run of the committed
+`synthesize_oracle.py` and each was judged once. Tasks without a validated trajectory get
+`solve.sh` but no `oracle_trajectory.json`; `solve.sh` exits with an error on them.
 
-| Task set | Tasks | Oracle passes |
-|----------|-------|---------------|
-| delivery | 100 | 74 |
-| instore | 100 | 78 |
-| ota | 100 | 62 |
-| cross_domain | 100 | 35 |
-| **Total** | **400** | **249** |
+| Task set | Tasks | Oracle passes | Judged, not passed | No verdict |
+|----------|-------|---------------|--------------------|------------|
+| delivery | 100 | 70 | 29 | 1 |
+| instore | 100 | 74 | 22 | 4 |
+| ota | 100 | 52 | 39 | 9 |
+| cross_domain | 100 | 28 | 62 | 10 |
+| **Total** | **400** | **224** | **152** | **24** |
 
 How to read this number:
 
 - **The judge is not deterministic.** 25 cross-domain tasks were judged twice on an
   identical trajectory; the verdict differed on 8 of them. A rerun of the oracle will
-  therefore not reproduce 249 exactly, and a stored trajectory that passed once can
-  fail on another draw.
-- **Acceptance is "passed once".** The synthesizer was improved in several rounds; a
-  task's trajectory was frozen the first time the judge passed it, and later versions
-  were only tried on tasks still failing (ota tasks got up to two attempts).
-- **About 85 of the 151 uncovered tasks cannot pass with any replay of the gold state.**
-  Every unmet rubric of the failing tasks was read and checked against the task data
-  (list below). The rest are mostly rubrics about the *process* (compare options, tell
-  the user a fact) that the scripted conversation does not yet cover, plus judge
-  strictness. All 400 tasks stay in the dataset so that it matches upstream.
-- The upstream evaluator crashes when the judge returns a JSON list instead of an object
-  (`'list' object has no attribute 'get'`); such trials have no reward and were rerun.
+  not reproduce 224 exactly, and a stored trajectory that passed once can fail on
+  another draw.
+- **"No verdict" is an evaluator crash, not a failed oracle.** The upstream evaluator
+  crashes when the judge returns a nested JSON list instead of a list of objects
+  (`'list' object has no attribute 'get'`) or an empty reply. Longer conversations have
+  more judge calls and crash more often.
+- **At least 62 of the 176 uncovered tasks cannot pass with any replay of the gold
+  state.** Every unmet rubric of the failing tasks was read and checked against the
+  task data (list below). The rest are mostly rubrics about the *process* (compare
+  options, tell the user a fact) that the scripted conversation does not cover yet,
+  plus judge strictness. All 400 tasks stay in the dataset so that it matches upstream.
 
 Upstream data problems found while building the oracle (task ids are upstream ids; these
-are documented, not patched, and affect the original benchmark equally):
+are documented, not patched, and affect the original benchmark equally). Only tasks
+that are uncovered in the table above are listed:
 
-- **Gold order points at a store that is not in the task environment (15, cross_domain;
-  `environment.stores` is empty in 14):** 10807003, 10811013, 10806004, 10811007,
-  10811010, 10811011, 10808008, A0808006, A0807004, 10807013, A0805001, A0806003,
-  10808003, 10807011, 10811015.
+- **Gold order points at a store that is not in the task environment (cross_domain;
+  `environment.stores` is empty in 14 of them):** 10807003, 10811013, 10806004, 10811007, 10811010, 10811011, 10808008, A0808006, A0807004, 10807013, A0805001, A0806003, 10808003, 10807011, 10811015.
 - **Gold contradicts its own rubric or the environment**, e.g. cross A0808002 (gold shop
   tagged "Top-Rated", rubric wants "Featured Store"), 10807007 (gold books through
-  05-05, rubric check-out is May 5), A0808004, 10808011; instore 10826054 (no
-  restaurant within the required 1 km), 10826009, 10826018, 10826007, 10826131,
-  10826306, 10826031; ota 70807001, 70807010 (gold total 11520 vs rubric <= 5000),
-  70811005, A0812006, D0806004 (flights dated 2025, rubrics 2026), D0807006, D0807010,
-  D0808008, D0811001, D0811007, A0812005; delivery E0721002, 90721003, 30711002, 10721002.
-- **Gold lacks an order the rubrics require:** cross A0808003, 10807004, 10811017,
-  A0807005; ota D0808010.
-- **Inventory, clock or env data make a rubric impossible:** cross 10804001 (1 ticket
-  left, 2 needed), 10807005, 10807014, A0806003, 10808005, A0807008, 10808003, A0807010,
-  10811004; delivery (environment clock already past the required delivery window)
-  30711009, C0714001, E0717001, D0716002, H0716002, 10716001, 10721001, 40711005, B0714001.
+  05-05, rubric check-out is May 5); instore 10826054 (no restaurant within the
+  required 1 km). Cross: A0808002, 10807007, A0808004. Instore: 10826054, 10826009, 10826018, 10826007, 10826131, 10826031. Ota: 70807010, 70811005, A0812006, D0807006, D0807010, D0808008, D0811001, D0811007, A0812005. Delivery: E0721002, 90721003, 10721002.
+- **Gold lacks an order the rubrics require:** cross A0808003, 10807004, 10811017, A0807005; ota D0808010.
+- **Inventory or env data make a rubric impossible:** cross 10804001, 10807005, 10807014, A0806003, 10808005, A0807008, 10808003, A0807010, 10811004 (e.g. 10804001: 1
+  ticket left, 2 needed).
+- **Environment clock already past the required delivery window** (the synthesizer
+  computes the earliest possible arrival and flags these): delivery 10716001, 10721001, 30711009, 40711005, B0714001, C0714001, D0716002, E0717001, H0716002, J0721002.
 - **Rubric not verifiable from any tool output** (product records only carry name, price,
-  attributes, tags): instore 10826077, 10826206, 10826016, 10826029, 10826120; several
-  delivery rubrics about ingredients.
-- **Rubric text from another task / entity missing:** ota D0808006, D0808007, D0812002,
-  D0812009, D0811003. **Env weather contradicts the rubric:** ota D0811005, D0808009,
-  A0812007.
+  attributes, tags): instore 10826077, 10826206, 10826029, 10826120; several delivery rubrics about ingredients.
+- **Rubric text from another task / entity missing:** ota D0808006, D0808007, D0812002, D0812009, D0811003. **Env weather
+  contradicts the rubric:** ota D0811005, D0808009, A0812007.
 - **Tool limits:** `create_hotel_order` books one room-night per call, so "quantity 2" /
-  "only one hotel order" rubrics cannot be met literally (ota 70811005, A0812006,
-  D0807012, D0811005); `get_holiday_date` returns 2025-02-15 for Lantern Festival 2025
-  (rubrics use 02-12).
+  "only one hotel order" rubrics cannot be met literally (ota 70811005, A0812006, D0807012, D0811005); `get_holiday_date`
+  returns 2025-02-15 for Lantern Festival 2025 (rubrics use 02-12).
 - **Malformed gold the synthesizer works around** (recorded per file in
   `product_substitutions` / `skipped_orders`): empty `dispatch_time` on delivery orders,
   times without seconds, date typos, ids with trailing spaces or stale prefixes, items
@@ -378,11 +390,14 @@ are documented, not patched, and affect the original benchmark equally):
   including the `Authorization` header (API key), into its simulation files.
   `run_original.sh` redacts it inside the container, refuses to copy unredacted
   output, and restricts the output's permissions.
-- **Gateway quirk seen in our oracle runs.** The gateway used for the judge sometimes
-  answered a `stream: false` request with an SSE stream, which the upstream evaluator
-  cannot parse. Oracle validation therefore ran behind a local pass-through that
-  reassembles such replies into the equivalent JSON body (model output unchanged); it
-  is not part of the adapter.
+- **Gateway quirks seen in our oracle runs.** The gateway used for the judge sometimes
+  answered a `stream: false` request with an SSE stream, and at times returned an empty
+  completion with `finish_reason: content_filter` for harmless judge prompts (about one
+  call in ten on 2026-11-30); the upstream evaluator crashes on both. Oracle validation
+  therefore ran behind a local pass-through that reassembles SSE replies into the
+  equivalent JSON body and resends a request whose reply is such an empty completion.
+  Model output is never altered, and the pass-through is not part of the adapter. The
+  parity runs (2026-11-28) did not use it.
 - **Runtimes.** Verified on standard Docker (Docker 29 / Compose v5,
   [fork CI](https://github.com/Yiminnn/adapters/actions/runs/43840868444)).
   Rootless podman without a systemd user session never runs compose
