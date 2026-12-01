@@ -47,4 +47,15 @@ for i in range(3):
     text = call_from_new_thread("address_to_longitude_latitude", {"address": probe})
     assert "list index out of range" not in text and "EXC" not in text, f"call {i}: {text[:300]}"
     print(f"call {i} OK: {text[:120]}")
+
+# A call FastMCP rejects against the tool schema (missing required argument) must still be
+# recorded as an assistant turn and counted as a tool error, as upstream does.
+before = (len(server.runtime.messages), server.runtime.num_errors)
+text = call_from_new_thread("address_to_longitude_latitude", {})
+after = (len(server.runtime.messages), server.runtime.num_errors)
+assert "EXC" not in text, text[:300]
+assert after[0] == before[0] + 2 and after[1] == before[1] + 1, (before, after, text[:300])
+recorded = server.runtime.messages[-2]
+assert recorded.tool_calls[0].name == "address_to_longitude_latitude" and recorded.tool_calls[0].arguments == {}
+print(f"schema-rejected call recorded and counted: {text[:120]}")
 print("test_sidecar_threads: OK")
