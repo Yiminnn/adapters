@@ -2011,6 +2011,7 @@ class Builder:
 
         uniq, seen_xy = [], set()
         first_name: dict[tuple[float, ...], str] = {}
+        same_place: list[str] = []
         for (
             aname,
             a,
@@ -2021,6 +2022,9 @@ class Builder:
                 uniq.append((aname, a))
                 first_name[key] = aname
             elif aname in gold_names:  # the user's own location is the chosen hotel
+                same_place.append(
+                    f"- {aname} -> {first_name[key]}: same coordinates, 0 m"
+                )
                 uniq = [(aname, x) if n == first_name[key] else (n, x) for n, x in uniq]
                 first_name[key] = aname
         import math
@@ -2036,7 +2040,9 @@ class Builder:
             )
             return 2 * math.asin(math.sqrt(h))
 
-        lines = []
+        lines = (
+            same_place  # "hotel within 500 m of the square" when both share one point
+        )
         # user / rubric places and gold places are capped separately, so a long list of user
         # locations cannot push the chosen shop or hotel out ("restaurant within 1 km of the shop")
         picked = [u for u in uniq if u[0] not in gold_names][:4] + [
