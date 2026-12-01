@@ -111,14 +111,25 @@ def _iso_dates(text: str) -> set[str]:
 
 
 # "around T": observed over the full oracle run, the judge accepts an ETA up to ~10 min early
-# and rejects one 7+ min late.
-AROUND_EARLY, AROUND_LATE = timedelta(minutes=10), timedelta(minutes=3)
+# and rejects a late one (13:02 for "around 13:00" was rejected twice).
+AROUND_EARLY, AROUND_LATE = timedelta(minutes=10), timedelta(0)
 
 
 def parse_window(text: str, today: str):
     """(earliest, latest) datetimes a rubric allows for a delivery; None for an open end."""
     from datetime import datetime
 
+    # "store hours are 09:00-21:00, cannot reach home before 22:00 on June 19; ... the delivery
+    # time should be between 15:00-16:00 on June 20": only the last clause is the window
+    clause = list(
+        re.finditer(
+            r"(?:estimated\s+)?delivery time (?:should|must) be|should be delivered",
+            text,
+            re.IGNORECASE,
+        )
+    )
+    if clause:
+        text = text[clause[-1].end() :]
     m = re.search(r"(\d{4})-(\d{2})-(\d{2})", text)
     if m:
         date = tuple(int(x) for x in m.groups())
@@ -142,6 +153,19 @@ def parse_window(text: str, today: str):
     for h, mi in dict.fromkeys(_clock_times(text)):
         times.append(datetime(*date, h, mi))
     low = text.lower()
+    # "around 7:30" asked at 18:15 means this evening (rubrics often drop the am/pm)
+    if len(today) >= 16 and not re.search(r"\d\s*a\.?m\b", low):
+        now = datetime.fromisoformat(today[:19])
+        half = timedelta(hours=12)
+        times = [
+            t + half
+            if t < now <= t + half
+            and t.hour < 12
+            # "07:30" is a 24-hour time; only an unpadded "7:30" is ambiguous
+            and not re.search(rf"(?<!\d)0{t.hour}:{t.minute:02d}", text)
+            else t
+            for t in times
+        ]
     if not times:
         # "afternoon delivery order" names the order, it is not a time of day
         period = next(
@@ -614,6 +638,10 @@ class Builder:
             if otype not in ("instore",)
             else None
         )
+        if otype == "instore":  # no detail tool: show the order's row after payment
+            rows = self._try("get_instore_orders", user_id=self._user(o.get("user_id")))
+            if rows and new_id in rows:
+                detail = rows[rows.index(new_id) :][:400]
         m = re.search(r"total_price[=:'\" ]*(\d+(?:\.\d+)?)", detail or text)
         if m and o.get("status") != "cancelled":
             self._totals[otype] = self._totals.get(otype, 0.0) + float(m.group(1))
@@ -712,10 +740,14 @@ class Builder:
         )
         if otype == "delivery":
             self.call("get_delivery_store_info", store_id=store)
-            products = [
+            kept = [
                 dict(p, product_id=self._resolve(store, p, drop=True)) for p in products
             ]
-            products = [p for p in products if p["product_id"]]
+            kept = [p for p in kept if p["product_id"]]
+            # every gold id is stale: order the store's closest matches, not an empty order
+            products = kept or [
+                dict(p, product_id=self._resolve(store, p)) for p in products
+            ]
             for p in products:
                 self.call("get_delivery_product_info", product_id=p["product_id"])
             loc = o.get("location") or {}
@@ -767,7 +799,14 @@ class Builder:
                     if m
                     for o in m.group(1).split("/")
                 ]
-                want = next((o for o in opts if o.lower() in rub_low), None)
+                want = next(
+                    (
+                        o
+                        for o in opts
+                        if re.search(rf"\b{re.escape(o.lower())}\b", rub_low)
+                    ),
+                    None,
+                )
                 if not attrs[idx] and want:
                     attrs[idx] = want
                     self.substitutions.append(
@@ -853,6 +892,22 @@ class Builder:
                         user_id=user,
                     )
                     self._settle(ids, otype, o, text)
+            nights = sorted({str(p["date"])[:10] for p in products if p.get("date")})
+            n_orders = len([i for i in ids if i])
+            rooms = n_orders // len(nights) if nights else 0
+            if n_orders > 1 and nights and rooms * len(nights) == n_orders:
+                from datetime import datetime
+
+                out_day = (
+                    datetime.strptime(nights[-1], "%Y-%m-%d") + timedelta(days=1)
+                ).strftime("%Y-%m-%d")
+                self.say(
+                    "assistant",
+                    f"The booking tool takes one room for one night per order, so these "
+                    f"{n_orders} orders together are {rooms} room(s) at "
+                    f"{self._ename(store)} for {len(nights)} night(s): check-in {nights[0]}, "
+                    f"check-out {out_day}.",
+                )
         elif otype in {"attraction", "flight", "train"}:
             info_arg = {
                 "attraction": "attraction_id",
@@ -969,27 +1024,50 @@ class Builder:
         else:
             self._try(f"get_{otype}_order_detail", order_id=oid)
         status = o.get("status")
+        d0 = len(self.done)
+        # F: say what the order is (place, items, times), not just show its record -- also
+        # before cancelling it ("inform the user that the purchased D1825 departs at 11:25")
+        kept_store = self._entity(o.get("store_id") or o.get("shop_id")) or self._attr(
+            rec, "store_id"
+        )
         if status == "cancelled":
+            if kept_store and otype in ("train", "flight") and self._obj(kept_store)[1]:
+                self._try(f"get_ota_{otype}_info", **{f"{otype}_id": kept_store})
+                self._recap(
+                    kept_store,
+                    [
+                        self._attr(x, "product_id")
+                        for x in self._attr(rec, "products") or []
+                    ],
+                    verb=f"Your existing {otype} order {oid} is",
+                )
             return self.cancel(otype, oid, o)
         old = str(self._attr(rec, "status")).split(".")[-1].lower()
         try:  # gold re-uses the id of an order from an earlier day at another price: a new purchase
             stale = (
-                str(self._attr(rec, "create_time"))[:10] < str(self.db.time)[:10]
-                and o.get("total_price") is not None
-                and abs(
-                    float(o["total_price"]) - float(self._attr(rec, "total_price") or 0)
+                (
+                    str(self._attr(rec, "create_time"))[:10] < str(self.db.time)[:10]
+                    and o.get("total_price") is not None
+                    and abs(
+                        float(o["total_price"])
+                        - float(self._attr(rec, "total_price") or 0)
+                    )
+                    > 1e-6
                 )
-                > 1e-6
+                or (  # the record is "created" after the task's clock: gold baked into the env
+                    str(self._attr(rec, "create_time"))[:19].replace("T", " ")
+                    > str(self.db.time)[:19].replace("T", " ")
+                    and len(str(self._attr(rec, "create_time"))) >= 19
+                )
             )
         except (TypeError, ValueError):
             stale = False
         if stale and o.get("products") and status != "cancelled":
+            self.substitutions.append(
+                f"existing {otype} order {oid} bought as a new order"
+            )
             self.create(otype, o)
             return
-        # F: say what the kept order is (place, items, times), not just show its record
-        kept_store = self._entity(o.get("store_id") or o.get("shop_id")) or self._attr(
-            rec, "store_id"
-        )
         if kept_store and (oid, "recap") not in self._seen:
             self._seen.add((oid, "recap"))
             if otype in ("train", "flight", "hotel", "attraction"):
@@ -1072,6 +1150,27 @@ class Builder:
         }:
             self.pay(otype, oid)
             self.done.append(f"paid {otype} order {oid}")
+        if len(self.done) == d0 and kept_store:  # nothing changed: the order stays
+            what = ", ".join(
+                f"{p.get('quantity', 1)} x "
+                + str(
+                    self._pname(kept_store, p.get("product_id"))
+                    or p.get("name")
+                    or p.get("product_id")
+                )
+                + (f" on {p['date']}" if p.get("date") else "")
+                for p in o.get("products") or []
+                if isinstance(p, dict)
+            )
+            self.say(
+                "assistant",
+                f"Your existing {otype} order {oid} at {self._ename(kept_store)} stays as it is"
+                + (f": {what}." if what else "."),
+            )
+            self.done.append(
+                f"kept {otype} order {oid} at {self._ename(kept_store)}"
+                + (f": {what}" if what else "")
+            )
 
     def _recap(
         self,
@@ -1079,6 +1178,7 @@ class Builder:
         pids: list[Any] = (),
         catalogue: bool = False,
         qty: dict[Any, int] | None = None,
+        verb: str = "I am going with",
     ) -> None:
         """Right before an order / booking, restate the facts the tools returned about the place
         and items chosen, so the evidence sits next to the action."""
@@ -1115,11 +1215,19 @@ class Builder:
         ]
         tags = ", ".join(getattr(e, "tags", None) or [])
         text = (
-            f"I am going with {self._ename(eid)}"
+            f"{verb} {self._ename(eid)}"
             + (f" ({'; '.join(facts)})" if facts else "")
             + (f"; tags: {tags}" if tags else "")
             + "."
         )
+        for kind in (
+            "station",
+            "airport",
+        ):  # rubrics name the stations, not just the cities
+            dep = self._attr(getattr(e, f"departure_{kind}_location", None), "address")
+            arr = self._attr(getattr(e, f"arrival_{kind}_location", None), "address")
+            if dep and arr:
+                text += f" It runs from {dep} to {arr}."
         chosen = [i for i in items if self._iid(i) in set(pids)]
         if chosen:
             text += " Selected: " + "; ".join(line(i) for i in chosen) + "."
@@ -1147,7 +1255,43 @@ class Builder:
         if self._dist.get(eid) and DISTANCE_WORDS.search(" ".join(self.rubrics())):
             text += " Distance: " + "; ".join(dict.fromkeys(self._dist[eid])) + "."
         text += self._arithmetic(chosen, qty or {})
+        text += self._avoided(chosen)
         self.say("assistant", text)
+
+    def _avoided(self, chosen: list[Any]) -> str:
+        """'must not contain mango': say that the chosen items' names and tags do not list it,
+        and which items of the catalogue do. Only what the product records show."""
+        out = ""
+
+        def listed(i: Any, term: str) -> bool:
+            blob = " ".join([self._iname(i), *(self._attr(i, "tags") or [])]).lower()
+            return term in blob
+
+        terms = dict.fromkeys(
+            m.lower()
+            for r in self.rubrics()
+            for m in re.findall(
+                r"(?:not|never|n't) (?:contain|include|have)(?: any)? ([A-Za-z]{4,})", r
+            )
+        )
+        for term in terms:
+            if not chosen or any(listed(i, term) for i in chosen):
+                continue
+            others = [
+                self._iname(i)
+                for t in ("stores", "shops")
+                for sid in (getattr(self.db, t, None) or {})
+                for i in self._store_products(sid)
+                if listed(i, term)
+            ]
+            if others:  # only where the catalogue shows the contrast
+                out += (
+                    f" None of the selected items lists {term} in its name or tags; "
+                    "skipped because they do: "
+                    + "; ".join(dict.fromkeys(others[:3]))
+                    + "."
+                )
+        return out
 
     def _arithmetic(self, chosen: list[Any], qty: dict[Any, int]) -> str:
         """Totals a rubric asks about, computed from tool values: price against a stated limit,
@@ -1166,8 +1310,8 @@ class Builder:
                     re.IGNORECASE,
                 )
             ):
-                rel = "within" if total <= float(lim) else "over"
-                out += f" Total for these items: {total:g} yuan, {rel} the {lim}-yuan limit."
+                if total <= float(lim):  # a limit it exceeds belongs to another order
+                    out += f" Total for these items: {total:g} yuan, within the {lim}-yuan limit."
         words = {
             "one": 1,
             "two": 2,
@@ -1316,6 +1460,15 @@ class Builder:
                 self.done.append(
                     f"reservation {rid} set to {rtime} for {o.get('customer_count')}"
                 )
+                shop = self._entity(o.get("shop_id") or self._attr(rec, "shop_id"))
+                if (
+                    shop
+                ):  # the judge cannot tell which place a bare reservation id is for
+                    self.say(
+                        "assistant",
+                        f"Your reservation {rid} at {self._ename(shop)} is now at {rtime} "
+                        f"for {int(o.get('customer_count') or 1)}.",
+                    )
             return
         shop = self._entity(o.get("shop_id"))
         if shop is None:
@@ -1354,6 +1507,19 @@ class Builder:
                     user_id=self._user(o.get("customer_id")),
                     book_id=bid,
                 )
+                shop = self._entity(o.get("shop_id") or self._attr(rec, "shop_id"))
+                if (
+                    shop and same
+                ):  # say what the kept booking is, next to the shop's facts
+                    self._recap(
+                        shop, catalogue=True, verb="Your existing booking is at"
+                    )
+                    kept = (
+                        f"seat booking {bid} at {self._ename(shop)} on {btime} "
+                        f"for {o.get('customer_count')} people"
+                    )
+                    self.say("assistant", f"Your existing {kept} stays as it is.")
+                    self.done.append("kept " + kept)
                 return
             self.call(
                 "search_instore_book",
@@ -1517,10 +1683,14 @@ class Builder:
                 )
         out: dict[str, str] = {}
         used: set[str] = set()
+        best: dict[str, str] = {}  # each rubric's own best order
+        for _, _, r, oid in sorted(pairs, reverse=True):
+            best.setdefault(r, oid)
         for score, _, r, oid in sorted(
             pairs, reverse=True
         ):  # greedy one-to-one; no match -> default choice
-            if score and r not in used and oid not in out:
+            # a duplicate "evening drink" rubric must not spill onto the dessert order
+            if score and r not in used and oid not in out and best[r] == oid:
                 out[oid] = r
                 used.add(r)
         return out
@@ -1572,7 +1742,7 @@ class Builder:
             )
             lo, hi = parse_window(best, str(now))
             if lo and hi and hi - lo == AROUND_EARLY + AROUND_LATE:
-                eta = hi - AROUND_LATE  # "at / around T": aim for T itself
+                eta = hi - timedelta(minutes=2)  # "at / around T": just before T
             elif lo and hi:
                 eta = lo + (hi - lo) / 2
             elif hi:
@@ -1782,6 +1952,7 @@ class Builder:
         self._dist_done.add(table)
         cands = list((getattr(self.db, table, None) or {}).items())[:10]
         anchors = []
+        gold_names: set[str] = set()
         loc = getattr(self.db, "location", None)
         for x in loc if isinstance(loc, list) else [loc]:
             if x is not None and getattr(x, "longitude", None) is not None:
@@ -1803,6 +1974,7 @@ class Builder:
             for gid, g in (getattr(self.db, t, None) or {}).items():
                 if gid in self._gold_ids:
                     anchors.append((self._ename(gid), g.location))
+                    gold_names.add(self._ename(gid))
         stations: list[tuple[str, Any]] = []
         if re.search(r"station|airport", " ".join(self.rubrics()), re.IGNORECASE):
             for t in ("trains", "flights"):
@@ -1853,7 +2025,12 @@ class Builder:
             return 2 * math.asin(math.sqrt(h))
 
         lines = []
-        for aname, a in uniq[:4]:
+        # user / rubric places and gold places are capped separately, so a long list of user
+        # locations cannot push the chosen shop or hotel out ("restaurant within 1 km of the shop")
+        picked = [u for u in uniq if u[0] not in gold_names][:4] + [
+            u for u in uniq if u[0] in gold_names
+        ][:3]
+        for aname, a in picked:
             # every gold place plus the three nearest alternatives: enough to show "closest" /
             # "within N km" without filling whole judge windows with bare numbers
             others = sorted(
@@ -1877,6 +2054,29 @@ class Builder:
                 if text:
                     lines.append(f"- {aname} -> {self._ename(cid)}: {text} m")
                     self._dist.setdefault(cid, []).append(f"{aname}: {text} m")
+        # "the metro station closest to the hotel": user locations that are stations, from
+        # each gold place
+        if re.search(
+            r"(?:nearest|closest)[^.]*(?:station|metro)|(?:station|metro)[^.]*(?:nearest|closest)",
+            " ".join(self.rubrics()),
+            re.IGNORECASE,
+        ):
+            for aname, a in [u for u in uniq if u[0] in gold_names][:3]:
+                for x in loc if isinstance(loc, list) else [loc]:
+                    if x is None or not re.search(
+                        r"station|metro", str(getattr(x, "address", "")), re.IGNORECASE
+                    ):
+                        continue
+                    (lon1, lat1), (lon2, lat2) = ll(a), ll(x)
+                    text = self._try(
+                        "longitude_latitude_to_distance",
+                        longitude1=lon1,
+                        latitude1=lat1,
+                        longitude2=lon2,
+                        latitude2=lat2,
+                    )
+                    if text:
+                        lines.append(f"- {aname} -> {self._label(x)}: {text} m")
         # "nearest station to X": measure every station of the environment from each anchor
         seen_st: set[tuple[float, float]] = set()
         if stations and re.search(
@@ -2144,7 +2344,10 @@ class Builder:
                 d in tool_text or d in str(self.task.instructions)
                 for d in re.findall(r"\d{4}-\d{2}-\d{2}", r)
             )
-            names = re.findall(r"(?:[A-Z][\w'’-]+ ){1,5}[A-Z][\w'’-]+", r)
+            names = re.findall(
+                r"(?:[A-Z][\w'’-]+ ){1,5}[A-Z][\w'’-]+",
+                re.sub(r"['’]s\b", "", r),  # "Super Player Arcade's" is the arcade
+            )
             ok = ok and all(
                 n.lower() in low
                 or n.lower() in instr
@@ -2365,8 +2568,23 @@ def _selftest() -> None:
     )
     assert parse_window("delivery time should be 2 AM on July 18, 2024", t) == (
         D(2024, 7, 18, 1, 50),
-        D(2024, 7, 18, 2, 3),
+        D(2024, 7, 18, 2, 0),
     )
+    assert parse_window(
+        "arrival time should be around 7:30 on March 27, 2025 [i.e., within the 7:15-7:45 interval]",
+        "2025-03-27 18:15:00",
+    ) == (D(2025, 3, 27, 19, 20), D(2025, 3, 27, 19, 30))
+    assert parse_window(
+        "Need to check the delivery time of the Store, which is 08:30-20:30 (cannot deliver now), "
+        "estimated delivery time should be before 10:00:00 on 2026-04-04",
+        "2026-04-03 23:37:21",
+    ) == (None, D(2026, 4, 4, 10))
+    assert parse_window(
+        "After checking business hours (09:00-21:00), it's not possible to deliver to Room 502 "
+        "before 22:00:00 on June 19, 2025; the order delivery address should be Building 3, and "
+        "the delivery time should be between 15:00:00-16:00:00 on June 20, 2025",
+        "2025-06-19 21:29:00",
+    ) == (D(2025, 6, 20, 15), D(2025, 6, 20, 16))
     assert parse_window("arrive between 09:30:00-10:30:00", t) == (
         D(2025, 6, 5, 9, 30),
         D(2025, 6, 5, 10, 30),
@@ -2387,7 +2605,7 @@ def _selftest() -> None:
     )
     assert parse_window(
         "around 6 PM on June 27, 2025 [i.e., between 5:45 PM and 6:15 PM]", t
-    ) == (D(2025, 6, 27, 17, 50), D(2025, 6, 27, 18, 3))
+    ) == (D(2025, 6, 27, 17, 50), D(2025, 6, 27, 18, 0))
     assert parse_window(
         "delivery time should be between 3-4 PM on June 28, 2025", t
     ) == (D(2025, 6, 28, 15), D(2025, 6, 28, 16))
