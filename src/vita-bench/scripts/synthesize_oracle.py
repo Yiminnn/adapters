@@ -2202,6 +2202,206 @@ class Builder:
                     + ".",
                 )
 
+    def nothing_suitable(self) -> None:
+        """'Find a restaurant within 1 km of the pet shop whose set menu provides spicy food,
+        cannot contain garlic and must include Sour Plum Juice. The result is negative':
+        measure every other shop from the chosen one, list the set menus of those in range
+        and say which requirement each misses. Stated only when no menu meets them all."""
+        done = set()
+        for r in self.rubrics():
+            m = re.search(
+                r"within\s*(\d+(?:\.\d+)?)\s*(km|m)\b\s*of (?:the )?([A-Za-z' -]+?)(?:,| and |\.|$)",
+                r,
+                re.IGNORECASE,
+            )
+            if not m or not re.search(
+                r"result (?:is|was) (?:negative|none|no\b)", r, re.IGNORECASE
+            ):
+                continue
+            limit = float(m.group(1)) * (1000 if m.group(2).lower() == "km" else 1)
+
+            def terms(pattern: str) -> list[str]:
+                found = re.findall(
+                    pattern + r"\s+([A-Za-z][A-Za-z ]*?)(?=,|\.| and | or |$)",
+                    r,
+                    re.IGNORECASE,
+                )
+                return [
+                    re.sub(r"\s+(?:food|foods|dishes|items|options)$", "", t.lower())
+                    for t in found
+                ]
+
+            want = terms(r"(?:provide|include)s?")
+            avoid = terms(r"(?:cannot|can't|not|never) contain")
+            shops = getattr(self.db, "shops", None) or {}
+            place = set(re.findall(r"[a-z]{3,}", m.group(3).lower()))
+
+            def about(sid: Any) -> int:
+                e = shops[sid]
+                blob = " ".join(
+                    [str(e.shop_name), *(getattr(e, "tags", None) or [])]
+                ).lower()
+                return sum(w in blob for w in place)
+
+            anchors = sorted(
+                (x for x in self._gold_ids if x in shops and about(x)),
+                key=about,
+                reverse=True,
+            )
+            if not want or not anchors or (anchors[0], tuple(want)) in done:
+                continue
+            anchor = anchors[0]
+            done.add((anchor, tuple(want)))
+            a = shops[anchor].location
+            near = []
+            for sid, e in shops.items():
+                if sid in self._gold_ids:
+                    continue
+                text = self._try(
+                    "longitude_latitude_to_distance",
+                    longitude1=a.longitude,
+                    latitude1=a.latitude,
+                    longitude2=e.location.longitude,
+                    latitude2=e.location.latitude,
+                )
+                num = re.search(r"\d+(?:\.\d+)?", text or "")
+                if num and float(num.group()) <= limit:
+                    near.append((float(num.group()), sid))
+            rows, fits = [], False
+            for dist, sid in sorted(near):
+                items = self._store_products(sid)
+                self._try(
+                    "instore_product_search_recommend",
+                    keywords=[self._iname(i) for i in items[:8]],
+                )
+                for i in items:
+                    blob = " ".join(
+                        [self._iname(i), *(self._attr(i, "tags") or [])]
+                    ).lower()
+                    lacks = [w for w in want if w not in blob]
+                    has = [w for w in avoid if w in blob]
+                    fits = fits or not (lacks or has)
+                    rows.append(
+                        f"{self._iname(i)} at {self._ename(sid).split(' (')[0]} ({dist:g} m)"
+                        + (f", lacks {' and '.join(lacks)}" if lacks else "")
+                        + (f", has {' and '.join(has)}" if has else "")
+                    )
+            if fits:
+                continue  # something does qualify: not a "no"
+            need = ", ".join(want) + (f", without {', '.join(avoid)}" if avoid else "")
+            where = f"within {m.group(1)} {m.group(2)} of {self._ename(anchor)}"
+            self.say(
+                "assistant",
+                f"I looked for a place {where} with a set menu that has: {need}. "
+                + (
+                    "None qualifies: " + "; ".join(rows[:12]) + "."
+                    if rows
+                    else "There is no other shop in that range."
+                )
+                + " So there is nothing suitable and I will not place an order for it.",
+            )
+            self.done.append(f"no order for a place {where} ({need}): none qualifies")
+
+    def round_trip_pairs(self) -> None:
+        """'Compare date combinations and choose the cheapest for an N-day stay': for the two
+        gold flights of a round trip, price every (outbound, outbound + stay) pair in the
+        requested week from the fare table and say which is cheapest. Stated only when the
+        gold pair is that cheapest pair."""
+        from datetime import datetime
+
+        if not re.search(r"date combination|different dates", " ".join(self.rubrics())):
+            return
+        flights = getattr(self.db, "flights", None) or {}
+        legs = []
+        for o in self._gold_orders.values():
+            fid = self._entity(o.get("store_id"))
+            dates = [p.get("date") for p in o.get("products") or [] if p.get("date")]
+            if fid in flights and dates and o.get("status") != "cancelled":
+                legs.append((dates[0], flights[fid]))
+        if len(legs) != 2:
+            return
+        (d_out, f_out), (d_back, f_back) = sorted(legs, key=lambda x: x[0])
+        if (f_out.departure_city, f_out.arrival_city) != (
+            f_back.arrival_city,
+            f_back.departure_city,
+        ):
+            return
+
+        def day(text: str) -> datetime:
+            return datetime.strptime(str(text)[:10], "%Y-%m-%d")
+
+        stay = (day(d_back) - day(d_out)).days
+
+        def fares(dep: str, arr: str) -> dict[str, float]:
+            best: dict[str, float] = {}
+            for fid, e in flights.items():
+                if (e.departure_city, e.arrival_city) != (dep, arr):
+                    continue
+                for i in self._store_products(fid):
+                    price, date = self._attr(i, "price"), self._attr(i, "date")
+                    if price is None or not date or self._attr(i, "quantity") == 0:
+                        continue
+                    best[str(date)] = min(float(price), best.get(str(date), 1e18))
+            return best
+
+        out, back = (
+            fares(f_out.departure_city, f_out.arrival_city),
+            fares(f_back.departure_city, f_back.arrival_city),
+        )
+        today = day(self.db.time)
+        lo = hi = None
+        scope = ""
+        if "next week" in str(self.task.instructions).lower():
+            lo = today + timedelta(days=7 - today.weekday())
+            hi = lo + timedelta(days=6)
+            scope = f" next week ({lo:%Y-%m-%d} to {hi:%Y-%m-%d})"
+        pairs = []
+        for d in sorted(out):
+            ret = (day(d) + timedelta(days=stay)).strftime("%Y-%m-%d")
+            if ret not in back:
+                continue
+            if lo and not (lo <= day(d) <= hi and lo <= day(ret) <= hi):
+                continue
+            pairs.append((out[d] + back[ret], d, ret))
+        if len(pairs) < 2 or min(pairs)[1:] != (str(d_out)[:10], str(d_back)[:10]):
+            return
+        self.say(
+            "assistant",
+            f"Round-trip date combinations{scope} with the return {stay} days after the "
+            f"departure, cheapest fare each way: "
+            + "; ".join(
+                f"depart {d} + return {ret}: {out[d]:g} + {back[ret]:g} = {total:g} yuan"
+                for total, d, ret in pairs
+            )
+            + f". Cheapest: depart {min(pairs)[1]}, return {min(pairs)[2]}.",
+        )
+
+    def recommendations(self) -> None:
+        """'Provide information about ..., with the result being <place>': look the place up
+        and tell the user about it from its record, when it is not one of the booked ones."""
+        told = set()
+        for r in self.rubrics():
+            m = re.search(r"result (?:being|is|was) (?:the )?([A-Z][\w'’ -]*\w)", r)
+            if not m:
+                continue
+            for table in ("attractions", "hotels", "shops", "stores"):
+                for eid in getattr(self.db, table, None) or {}:
+                    name = self._ename(eid).split(" (")[0]
+                    if (
+                        name.lower() != m.group(1).lower()
+                        or eid in self._gold_ids
+                        or eid in told
+                    ):
+                        continue
+                    told.add(eid)
+                    self.investigate(eid)
+                    self.say(
+                        "assistant",
+                        f"For what you asked to learn about, I recommend {name} "
+                        f"(nothing booked for it): {self._brief(eid)[:900]}",
+                    )
+                    self.done.append(f"recommended, not booked: {name}")
+
     def _rubric_addresses(self) -> list[str]:
         """Street addresses a distance rubric measures from ('within 3km of <address>')."""
         out = []
@@ -2606,8 +2806,11 @@ class Builder:
         self.requested_cancels()
         self.requested_notes()
         self.negative_findings()
+        self.nothing_suitable()
+        self.round_trip_pairs()
         for o in orders:
             self.order(o)
+        self.recommendations()
         self.conclusions()
         summary = "All done. Summary of what I arranged:\n" + "\n".join(
             f"- {d}" for d in self.done
