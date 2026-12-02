@@ -58,4 +58,26 @@ assert after[0] == before[0] + 2 and after[1] == before[1] + 1, (before, after, 
 recorded = server.runtime.messages[-2]
 assert recorded.tool_calls[0].name == "address_to_longitude_latitude" and recorded.tool_calls[0].arguments == {}
 print(f"schema-rejected call recorded and counted: {text[:120]}")
+
+# The state artifact is replaced atomically (no leftover temp file, always valid JSON).
+state_path = server.STATE_LOG_PATH
+json.loads(state_path.read_text(encoding="utf-8"))
+assert not state_path.with_name(state_path.name + ".tmp").exists()
+
+
+# An assistant message that fails validation ends the run as invalid_agent_message.
+class _Invalid:
+    def validate(self) -> None:
+        raise ValueError("invalid")
+
+
+try:
+    server.runtime._validate_assistant(_Invalid())
+except ValueError:
+    pass
+else:
+    raise AssertionError("validation error must propagate")
+assert server.runtime.termination_reason == "invalid_agent_message"
+assert json.loads(state_path.read_text(encoding="utf-8"))["termination_reason"] == "invalid_agent_message"
+print("atomic state write and invalid-message termination OK")
 print("test_sidecar_threads: OK")
