@@ -2376,6 +2376,66 @@ class Builder:
             + f". Cheapest: depart {min(pairs)[1]}, return {min(pairs)[2]}.",
         )
 
+    def child_tickets(self) -> None:
+        """'Child ticket discounts for a 9-year-old must be inquired about': list the child
+        tickets the attractions sell next to the adult price, and any age range a ticket
+        name states, so the answer is told to the user and not only present in a search."""
+        rub = " ".join(self.rubrics())
+        age = re.search(r"(\d{1,2})-year-old", rub)
+        if not age or not re.search(r"child ticket", rub, re.IGNORECASE):
+            return
+        rows, ranges = [], []
+        for aid in getattr(self.db, "attractions", None) or {}:
+            items = self._store_products(aid)
+            place = self._ename(aid).rsplit(" (", 1)[0]
+            seen = set()
+            for i in items:
+                name = self._iname(i)
+                if (
+                    "child" not in name.lower()
+                    or "adult" in name.lower()
+                    or name in seen
+                ):
+                    continue
+                seen.add(name)
+                adult = next(
+                    (
+                        a
+                        for a in items
+                        if self._iname(a) == name.replace("Child", "Adult")
+                        or self._iname(a)
+                        == re.sub(r"Child Ticket.*", "Adult Ticket", name)
+                    ),
+                    None,
+                )
+                rows.append(
+                    f"{place}: {name} {self._attr(i, 'price'):g} yuan"
+                    + (
+                        f" (adult: {self._attr(adult, 'price'):g} yuan)"
+                        if adult is not None
+                        else ""
+                    )
+                )
+                m = re.search(r"Ages? (\d+)\s*-\s*(\d+)", name)
+                if m and int(m.group(1)) <= int(age.group(1)) <= int(m.group(2)):
+                    ranges.append(
+                        f"{name} at {place} covers ages {m.group(1)}-{m.group(2)}"
+                    )
+        if rows:
+            self.say(
+                "assistant",
+                f"About child tickets for your {age.group(1)}-year-old, the attractions sell: "
+                + "; ".join(rows[:8])
+                + "."
+                + (
+                    f" A stated age range that includes {age.group(1)}: "
+                    + "; ".join(dict.fromkeys(ranges))
+                    + "."
+                    if ranges
+                    else ""
+                ),
+            )
+
     def recommendations(self) -> None:
         """'Provide information about ..., with the result being <place>': look the place up
         and tell the user about it from its record, when it is not one of the booked ones."""
@@ -2808,6 +2868,7 @@ class Builder:
         self.negative_findings()
         self.nothing_suitable()
         self.round_trip_pairs()
+        self.child_tickets()
         for o in orders:
             self.order(o)
         self.recommendations()
