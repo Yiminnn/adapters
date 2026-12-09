@@ -770,6 +770,12 @@ class Builder:
                         break
                 except (AttributeError, KeyError, TypeError, ValueError):
                     continue
+            if not address:  # upstream gold with `location: null`: deliver to the env location a rubric names
+                rub = " ".join(self.rubrics())
+                named = [e.address for e in env_locs if getattr(e, "address", None) and e.address in rub]
+                address = (named or [getattr(e, "address", "") for e in env_locs if getattr(e, "address", None)] or [""])[0]
+                if address:
+                    self.substitutions.append(f"{o.get('order_id')} location null -> {address}")
             attrs = [
                 str(
                     p.get("attributes")
