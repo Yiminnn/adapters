@@ -1832,6 +1832,8 @@ class Builder:
             del self.messages[n:]
             self.errors = e
             return None
+        if name == "longitude_latitude_to_distance":
+            return text.strip('"')  # the env JSON-encodes the number: '"86.0"'
         return text
 
     def context(self) -> None:
@@ -2732,13 +2734,10 @@ class Builder:
                 limit = float(m.group(1)) * (
                     1000 if m.group(2).lower().startswith("k") else 1
                 )
-                measured = [
-                    float(x)
-                    for v in self._dist.values()
-                    for d in v
-                    for x in re.findall(r": (\d+(?:\.\d+)?) m$", d)
-                ]
-                ok = ok and any(x <= limit for x in measured)
+                measured = _rubric_distances(
+                    r, [d for i in self._gold_ids for d in self._dist.get(i, [])]
+                )
+                ok = ok and bool(measured) and max(measured) <= limit
             if ok and checkable:
                 stated.append(r)
         fares = (
@@ -2914,7 +2913,28 @@ class Builder:
         }
 
 
+def _rubric_distances(rubric: str, entries: list[str]) -> list[float]:
+    """Metres from the places `rubric` names, out of "<anchor>: <metres> m" entries. Distances
+    from other anchors say nothing about this rubric's limit."""
+    out = []
+    for entry in entries:
+        m = re.fullmatch(r"(.+): (\d+(?:\.\d+)?) m", entry)
+        if not m:
+            continue
+        # "your home (<address>)" -> address; "<name> (<entity id>)" -> name
+        anchor = re.sub(r"^your \w+ \((.+)\)$", r"\1", m.group(1))
+        anchor = re.sub(r" \(S\d+_\w+\)$", "", anchor)
+        if anchor.lower() in rubric.lower():
+            out.append(float(m.group(2)))
+    return out
+
+
 def _selftest() -> None:
+    entries = ["Visitor Center: 1429.0 m", "Forest Park (S1_A00005): 796.0 m"]
+    assert _rubric_distances("hotel within 1km of the Visitor Center", entries) == [1429]
+    assert _rubric_distances("hotel within 1km of Forest Park", entries) == [796]
+    assert _rubric_distances("hotel within 1km of the station", entries) == []
+
     from datetime import datetime as D
 
     t = "2025-06-05 09:00:00"
