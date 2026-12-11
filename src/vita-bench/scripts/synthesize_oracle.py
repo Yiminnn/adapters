@@ -157,10 +157,13 @@ def parse_window(text: str, today: str):
     if len(today) >= 16 and not re.search(r"\d\s*a\.?m\b", low):
         now = datetime.fromisoformat(today[:19])
         half = timedelta(hours=12)
+        # a time at or after 12:00 in the same text means a 24-hour clock ("10:43-12:43")
+        h24 = any(t.hour >= 12 for t in times)
         times = [
             t + half
             if t < now <= t + half
             and t.hour < 12
+            and not h24
             # "07:30" is a 24-hour time; only an unpadded "7:30" is ambiguous
             and not re.search(rf"(?<!\d)0{t.hour}:{t.minute:02d}", text)
             else t
@@ -217,7 +220,7 @@ def _bootstrap() -> None:
 
 
 class Builder:
-    def __init__(self, config: dict[str, Any]):
+    def __init__(self, config: dict[str, Any], override: dict[str, Any] | None = None):
         # Product / store / location registries are per-thread globals upstream; without this,
         # searches and geocoding in task N see entities of tasks 1..N-1.
         from vita.data_model.tasks import Location, Task
@@ -227,6 +230,8 @@ class Builder:
         _clear_global_state()
         Location.clear_thread_data()
         self.config = config
+        # oracle_overrides.json: rubric-following orders for tasks whose gold is wrong
+        self.override = override or {}
         self.language = config.get("language") or "english"
         self.task = Task.model_validate(config["task"])
         domain = str(config["env_domain"])
@@ -2837,6 +2842,7 @@ class Builder:
         # identical required_orders, so replaying the first one is enough.
         states = self.raw_task["evaluation_criteria"].get("expected_states") or []
         orders = (states[0].get("required_orders") or []) if states else []
+        orders = self.override.get("required_orders", orders)
         self._gold_ids = {
             self._entity(o.get("store_id") or o.get("shop_id"))
             for o in orders
@@ -2878,6 +2884,8 @@ class Builder:
             self.order(o)
         self.recommendations()
         self.conclusions()
+        for text in self.override.get("statements") or []:
+            self.say("assistant", text)
         summary = "All done. Summary of what I arranged:\n" + "\n".join(
             f"- {d}" for d in self.done
         )
@@ -2907,7 +2915,9 @@ class Builder:
             "num_errors": self.errors,
             "messages": stamped,
             "states": {"old_states": [], "new_states": []},
-            "synthesized_from": "expected_states",
+            "synthesized_from": "oracle_overrides.json"
+            if self.override
+            else "expected_states",
             "product_substitutions": self.substitutions,
             "skipped_orders": self.skipped,
         }
@@ -2965,6 +2975,9 @@ def _selftest() -> None:
         "the delivery time should be between 15:00:00-16:00:00 on June 20, 2025",
         "2025-06-19 21:29:00",
     ) == (D(2025, 6, 20, 15), D(2025, 6, 20, 16))
+    assert parse_window(
+        "delivered between 10:43:27 and 12:43:27", "2025-07-21 10:58:27"
+    ) == (D(2025, 7, 21, 10, 43), D(2025, 7, 21, 12, 43))
     assert parse_window("arrive between 09:30:00-10:30:00", t) == (
         D(2025, 6, 5, 9, 30),
         D(2025, 6, 5, 10, 30),
@@ -3018,11 +3031,22 @@ def main() -> None:
     )
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument(
+        "--overrides",
+        type=Path,
+        default=Path(__file__).resolve().parent.parent / "oracle_overrides.json",
+        help="per-task orders that replace the gold (keys: <task_set>/<source_task_id>)",
+    )
+    parser.add_argument(
         "--tasks", nargs="*", help="Harbor task dir names (default: all)"
     )
     args = parser.parse_args()
     # _bootstrap() changes directory: pin relative paths to where the caller ran the script
     args.dataset, args.out = args.dataset.resolve(), args.out.resolve()
+    overrides = (
+        json.loads(args.overrides.read_text(encoding="utf-8"))
+        if args.overrides.exists()
+        else {}
+    )
     _bootstrap()
 
     report = []
@@ -3035,7 +3059,10 @@ def main() -> None:
             (task_dir / "tests" / "config.json").read_text(encoding="utf-8")
         )
         try:
-            b = Builder(config)
+            b = Builder(
+                config,
+                overrides.get(f"{config['task_set']}/{config['source_task_id']}"),
+            )
             traj = b.build()
         except Exception as exc:  # noqa: BLE001
             report.append((task_dir.name, "FAILED", f"{type(exc).__name__}: {exc}"))
