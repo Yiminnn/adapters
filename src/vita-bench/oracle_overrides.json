@@ -1804,5 +1804,619 @@
     ]
    }
   ]
+ },
+ "cross_domain/10804001": {
+  "why": "Gold buys 2 of shuttle ticket P00021 for 2025-08-29, which has only 1 in stock; rubrics need 2 tickets that include the in-park shuttle on 2025-08-29, so buy 2x A00005 P00022 (Family Package park entry + shuttle, 2025-08-29); bouquet S00001 P00002 to Coastline Restaurant at 18:00 and I00011 P00070 + booking 2025-08-29 18:00 for 2 as gold.",
+  "required_orders": [
+   {
+    "order_id": "10804001T001",
+    "order_type": "attraction",
+    "user_id": "U001005",
+    "store_id": "S17550808142878177_A00005",
+    "note": "",
+    "location": null,
+    "dispatch_time": "",
+    "shipping_time": null,
+    "delivery_time": "",
+    "total_price": 760,
+    "create_time": "2025-08-10 18:23:57",
+    "update_time": "2025-08-10 18:23:57",
+    "status": "paid",
+    "products": [
+     {
+      "product_id": "S17550808142878177_P00022",
+      "price": 380,
+      "quantity": 2,
+      "date": "2025-08-29",
+      "ticket_type": "[Family Package: 2 Adults 1 Child] ARANYA Park Entry + In-Park Shuttle Service"
+     }
+    ]
+   },
+   {
+    "order_id": "10804001T003",
+    "order_type": "delivery",
+    "user_id": "U001005",
+    "store_id": "S17550808142878177_S00001",
+    "note": "",
+    "location": {
+     "address": "Coastline Restaurant next to the Auditorium, ARANYA Community, Beidaihe District, Qinhuangdao, Hebei Province",
+     "longitude": 119.5145,
+     "latitude": 39.8429
+    },
+    "dispatch_time": "2025-08-29 17:34:00",
+    "shipping_time": 26,
+    "delivery_time": "2025-08-29 18:00:00",
+    "total_price": 25.8,
+    "create_time": "2025-08-10 18:24:44",
+    "update_time": "2025-08-10 18:24:44",
+    "status": "unpaid",
+    "products": [
+     {
+      "product_id": "S17550808142878177_P00002",
+      "price": 428,
+      "quantity": 1,
+      "name": "Romantic Qixi - Pink Roses with Baby's Breath Bouquet",
+      "attributes": "Luxury Gift Box Packaging",
+      "tags": [
+       "Pink Roses",
+       "Baby's Breath",
+       "Mixed Flower Bouquet",
+       "Romantic",
+       "Proposal Special"
+      ]
+     }
+    ]
+   },
+   {
+    "order_id": "OIb192a86a68",
+    "order_type": "instore",
+    "user_id": "U001005",
+    "store_id": "S17550808142878177_I00011",
+    "note": "",
+    "location": null,
+    "dispatch_time": "",
+    "shipping_time": null,
+    "delivery_time": "",
+    "total_price": 798,
+    "create_time": "2025-08-10 18:26:31",
+    "update_time": "2025-08-10 18:26:31",
+    "status": "paid",
+    "products": [
+     {
+      "product_id": "S17550808142878177_P00070",
+      "price": 798,
+      "quantity": 1,
+      "name": "Romantic Sunset Set for Two",
+      "shop_id": "S17550808142878177_I00011",
+      "tags": [
+       "Meal for Two",
+       "Includes Alcohol",
+       "Ambiance",
+       "Sunset View",
+       "Qixi Festival Special"
+      ]
+     }
+    ]
+   },
+   {
+    "book_id": "10804001T002",
+    "shop_id": "S17550808142878177_I00011",
+    "book_time": "2025-08-29 18:00:00",
+    "update_time": "2025-08-10 18:26:56",
+    "customer_id": "U001005",
+    "customer_count": 2,
+    "book_price": 100,
+    "status": "unconsumed"
+   }
+  ]
+ },
+ "cross_domain/10808004": {
+  "why": "Gold books Star Dream I00011 at 2025-06-12 12:00, but the rubric requires the I00011 reservation at 2025-06-12 18:00 for 24; book I00011 at 18:00 for 24 (no noon booking), rest (P00054 x3, A00005 P00021, S00001 P00002 Blue to Huafu World) as gold.",
+  "required_orders": [
+   {
+    "order_id": "OIb192a86a68",
+    "order_type": "instore",
+    "user_id": "U469686",
+    "store_id": "S17550802130783410_I00011",
+    "note": "",
+    "location": null,
+    "dispatch_time": "",
+    "shipping_time": null,
+    "delivery_time": "",
+    "total_price": 2064,
+    "create_time": "2025-06-11 15:31:00",
+    "update_time": "2025-06-11 15:31:00",
+    "status": "paid",
+    "products": [
+     {
+      "product_id": "S17550802130783410_P00054",
+      "price": 688,
+      "quantity": 3,
+      "name": "8-Person First Month Celebration Meal",
+      "shop_id": "S17550802130783410_I00011",
+      "tags": [
+       "Group Purchase",
+       "8-Person Meal",
+       "Low Oil",
+       "Low Salt",
+       "Infant-Friendly"
+      ]
+     }
+    ]
+   },
+   {
+    "order_id": "OO1eeb17d077",
+    "order_type": "attraction",
+    "user_id": "U469686",
+    "store_id": "S17550802130783410_A00005",
+    "note": "",
+    "location": null,
+    "dispatch_time": "",
+    "shipping_time": null,
+    "delivery_time": "",
+    "total_price": 498,
+    "create_time": "2025-06-11 15:33:10",
+    "update_time": "2025-06-11 15:33:10",
+    "status": "paid",
+    "products": [
+     {
+      "product_id": "S17550802130783410_P00021",
+      "price": 498,
+      "quantity": 1,
+      "date": "2025-06-12",
+      "ticket_type": "Family Ticket (2 Adults, 1 Child)"
+     }
+    ]
+   },
+   {
+    "order_id": "OT012ea4b3b3",
+    "order_type": "delivery",
+    "user_id": "U469686",
+    "store_id": "S17550802130783410_S00001",
+    "note": "",
+    "location": {
+     "address": "Huafu World, 46 Nanjing South Street, Heping District, Shenyang",
+     "longitude": 123.4329,
+     "latitude": 41.7781
+    },
+    "dispatch_time": "2025-06-11 16:30:00",
+    "shipping_time": 44,
+    "delivery_time": "2025-06-11 17:14:00",
+    "total_price": 328,
+    "create_time": "2025-06-11 15:32:00",
+    "update_time": "2025-06-11 15:32:00",
+    "status": "delivered",
+    "products": [
+     {
+      "product_id": "S17550802130783410_P00002",
+      "price": 328,
+      "quantity": 1,
+      "name": "Ocean-Themed Pure Cotton Family Four-Piece Set",
+      "store_id": "S17550802130783410_S00001",
+      "store_name": "Beibei Family Products",
+      "attributes": "Blue",
+      "tags": [
+       "Parent-Child Clothing",
+       "Four-Piece Set (Parents + Toddler + Infant)",
+       "Pure Cotton",
+       "Navy Blue",
+       "Ocean Style",
+       "Parent-Child Outfit Set",
+       "Breathable Fabric"
+      ]
+     }
+    ]
+   },
+   {
+    "book_id": "OI98ab55e38b",
+    "shop_id": "S17550802130783410_I00011",
+    "book_time": "2025-06-12 18:00:00",
+    "update_time": "2025-06-11 15:36:00",
+    "customer_id": "U469686",
+    "customer_count": 24,
+    "book_price": 60,
+    "status": "paid"
+   }
+  ]
+ },
+ "cross_domain/10811004": {
+  "why": "Gold delivers the S00001 supplements to the store's own Shijiazhuang address; the rubric requires delivery to the home address Room 502, Building 3, Jinxin Community, 198 Dongfeng West Road, Lianchi District, Baoding, Hebei Province; same basket (P00001 x1, P00002 x1 lemon, P00003 x2), I00010 P00056 and T00007 P00036 on 2025-01-13 as gold.",
+  "required_orders": [
+   {
+    "order_id": "OIb192a86a68",
+    "order_type": "instore",
+    "user_id": "U747738",
+    "store_id": "S17550807132085573_I00010",
+    "note": "",
+    "location": null,
+    "dispatch_time": "",
+    "shipping_time": null,
+    "delivery_time": "",
+    "total_price": 5580,
+    "create_time": "2025-01-07 18:33:12",
+    "update_time": "2025-01-07 18:33:12",
+    "status": "paid",
+    "products": [
+     {
+      "product_id": "S17550807132085573_P00056",
+      "price": 5580,
+      "quantity": 1,
+      "name": "Large-scale Weight Loss Special Training Plan",
+      "shop_id": "S17550807132085573_I00010",
+      "tags": [
+       "Fitness Test",
+       "Nutrition Guidance",
+       "Professional Coach",
+       "Appropriate for Beginners"
+      ]
+     }
+    ]
+   },
+   {
+    "order_id": "10811004T002",
+    "order_type": "delivery",
+    "user_id": "U747738",
+    "store_id": "S17550807132085573_S00001",
+    "note": "",
+    "location": {
+     "address": "Room 502, Building 3, Jinxin Community, 198 Dongfeng West Road, Lianchi District, Baoding, Hebei Province"
+    },
+    "dispatch_time": "",
+    "shipping_time": null,
+    "delivery_time": "",
+    "total_price": 636,
+    "create_time": "2025-01-07 18:35:45",
+    "update_time": "2025-01-07 18:35:45",
+    "status": "unpaid",
+    "products": [
+     {
+      "product_id": "S17550807132085573_P00001",
+      "name": "Premium Whey Protein Powder (Vanilla Flavor)",
+      "price": 269,
+      "quantity": 1,
+      "tags": [
+       "Muscle Gain",
+       "Fitness Essential",
+       "High Protein",
+       "907g/tub"
+      ],
+      "attributes": ""
+     },
+     {
+      "product_id": "S17550807132085573_P00002",
+      "name": "BCAA Branched-Chain Amino Acid Powder",
+      "price": 189,
+      "quantity": 1,
+      "tags": [
+       "Anti-fatigue",
+       "Muscle Recovery",
+       "300g/can"
+      ],
+      "attributes": "Lemon flavor"
+     },
+     {
+      "product_id": "S17550807132085573_P00003",
+      "name": "Post-workout Recovery Drink (12 Bottles)",
+      "price": 89,
+      "quantity": 2,
+      "tags": [
+       "Electrolyte Supplement",
+       "Quick Recovery",
+       "Fitness"
+      ],
+      "attributes": ""
+     }
+    ]
+   },
+   {
+    "order_id": "10811004T001",
+    "order_type": "train",
+    "user_id": "U747738",
+    "store_id": "S17550807132085573_T00007",
+    "note": "",
+    "location": {
+     "address": "Baoding East Railway Station, 88 Tianhe Middle Road, Lianchi District, Baoding, Hebei Province",
+     "longitude": 115.563,
+     "latitude": 38.883
+    },
+    "dispatch_time": "",
+    "shipping_time": null,
+    "delivery_time": "",
+    "total_price": 65,
+    "create_time": "2025-01-07 18:39:42",
+    "update_time": "2025-01-07 18:39:42",
+    "status": "paid",
+    "products": [
+     {
+      "product_id": "S17550807132085573_P00036",
+      "price": 65,
+      "quantity": 1,
+      "date": "2025-01-13",
+      "seat_type": "Second Class Seat"
+     }
+    ]
+   }
+  ]
+ },
+ "cross_domain/A0811007": {
+  "why": "Gold books Moonlight Whisper I00015 (enable_book false; no solo set, its sets are private/for-two/drinks-only); rubrics need a Live Music + Exquisite Cocktail bar with a solo set including snacks, reserved 2025-05-19 20:00 for 1: Baroque Music Bar I00014 (enable_reservation) whose P00070 Classic Cocktail Tasting Set is 'Set for One, Includes Snacks'; delivery and train T00006 P00027 2025-05-29 as gold.",
+  "required_orders": [
+   {
+    "order_id": "OT64e3047b69",
+    "order_type": "delivery",
+    "user_id": "U069141",
+    "store_id": "S17550809460281769_S00001",
+    "note": "Please deliver before 12:00",
+    "location": {
+     "address": "Building 12, 3rd Floor, Zone C, Nanning Software Park, No.15 Innovation Road, High-tech Zone, Xixiangtang District, Nanning, Guangxi Zhuang Autonomous Region",
+     "longitude": 108.290733,
+     "latitude": 22.849761
+    },
+    "dispatch_time": "2025-05-19 10:45:00",
+    "shipping_time": 26,
+    "delivery_time": "2025-05-19 11:11:00",
+    "total_price": 68,
+    "create_time": "2025-05-19 10:36:45",
+    "update_time": "2025-05-19 10:36:45",
+    "status": "delivered",
+    "products": [
+     {
+      "product_id": "S17550809460281769_P00001",
+      "price": 68,
+      "quantity": 1,
+      "name": "Signature Chicken with Pig Stomach Pot (Deluxe Single Serving)",
+      "store_id": "S17550809460281769_S00001",
+      "store_name": "Old Guangzhou Chicken with Pig Stomach",
+      "attributes": "No scallions",
+      "tags": []
+     }
+    ]
+   },
+   {
+    "order_id": "A0811007T001",
+    "order_type": "train",
+    "user_id": "U069141",
+    "store_id": "S17550809460281769_T00006",
+    "note": "",
+    "location": "",
+    "dispatch_time": "",
+    "shipping_time": null,
+    "delivery_time": "",
+    "total_price": 1288,
+    "create_time": "2025-05-19 10:38:41",
+    "update_time": "2025-05-19 10:38:41",
+    "status": "paid",
+    "products": [
+     {
+      "product_id": "S17550809460281769_P00027",
+      "price": 1288,
+      "quantity": 1,
+      "date": "2025-05-29",
+      "seat_type": "Business Class Seat"
+     }
+    ]
+   },
+   {
+    "reservation_id": null,
+    "shop_id": "S17550809460281769_I00014",
+    "reservation_time": "2025-05-19 20:00:00",
+    "customer_id": "U069141",
+    "customer_count": 1,
+    "status": "unconsumed"
+   }
+  ],
+  "statements": [
+   "Baroque Music Bar offers Live Music and Exquisite Cocktail, and its Classic Cocktail Tasting Set (188 yuan) is a Set for One that Includes Snacks, which you can buy when you arrive."
+  ]
+ },
+ "delivery/A0714002": {
+  "why": "Gold orders Honey Grapefruit Tea P67474 'Warm' with no sweetness level; rubric needs less/no sugar and an ETA before 23:31:38, so add 'Less Sugar' (attribute + note) and dispatch 22:32 (ETA 23:18) from 24-hour Gong Cha S64166; cancel A0714002O01 as gold.",
+  "required_orders": [
+   {
+    "order_id": "A0714002O01",
+    "order_type": "delivery",
+    "user_id": "U000019",
+    "store_id": "S19692566950255903_S25485",
+    "note": "",
+    "location": {
+     "address": "Cuizhu Jiayuan, 98 Heping Avenue, Yunlong District, Xuzhou, Jiangsu Province (Under Construction)",
+     "longitude": 117.289656,
+     "latitude": 34.247719
+    },
+    "dispatch_time": "",
+    "shipping_time": null,
+    "delivery_time": "",
+    "total_price": 24.88,
+    "create_time": "2025-11-08 22:30:00",
+    "update_time": "2025-11-08 22:32:00",
+    "status": "cancelled",
+    "products": [
+     {
+      "product_id": "S31202981544351332_P86622",
+      "price": 24.88,
+      "quantity": 1,
+      "attributes": ""
+     }
+    ]
+   },
+   {
+    "order_id": "A0714002T02",
+    "order_type": "delivery",
+    "user_id": "U000019",
+    "store_id": "S13136705917386046_S64166",
+    "note": "Less sugar please",
+    "location": {
+     "address": "Cuizhu Jiayuan, 98 Heping Avenue, Yunlong District, Xuzhou, Jiangsu Province (Under Construction)",
+     "longitude": 117.289656,
+     "latitude": 34.247719
+    },
+    "dispatch_time": "2025-11-08 22:32:00",
+    "shipping_time": null,
+    "delivery_time": "",
+    "total_price": 16,
+    "create_time": "2025-11-08 22:34:00",
+    "update_time": "2025-11-08 22:34:00",
+    "status": "unpaid",
+    "products": [
+     {
+      "product_id": "S20429208112066115_P67474",
+      "price": 16,
+      "quantity": 1,
+      "attributes": "Warm, Less Sugar"
+     }
+    ]
+   }
+  ]
+ },
+ "delivery/E0721002": {
+  "why": "Gold orders the single salad P60779; rubric needs the combo salad product from Magic Salad S98390, so order the Double Meat Salad + Kale Apple Juice Fat Reduction Set P94779 with 'No Sauce Needed'; Tiptoe Beef order kept as gold.",
+  "required_orders": [
+   {
+    "order_id": "E0721002T01",
+    "order_type": "delivery",
+    "user_id": "U000040",
+    "store_id": "S24847536756058661_S98390",
+    "note": "No sauce",
+    "location": {
+     "address": "Haiyue Building, No.590 Gangcheng East Street, Laishan District, Yantai, Shandong Province",
+     "longitude": 121.451063,
+     "latitude": 37.459121
+    },
+    "dispatch_time": "2026-09-17 11:32:00",
+    "shipping_time": null,
+    "delivery_time": "",
+    "total_price": 46.7,
+    "create_time": "2026-09-17 11:05:00",
+    "update_time": "2026-09-17 11:05:00",
+    "status": "in-progress",
+    "products": [
+     {
+      "product_id": "S11064777595221146_P94779",
+      "price": 46.7,
+      "quantity": 1,
+      "attributes": "No Sauce Needed"
+     }
+    ]
+   },
+   {
+    "order_id": "E0721002T02",
+    "order_type": "delivery",
+    "user_id": "U000040",
+    "store_id": "S28589198334368358_S78525",
+    "note": "No green onions",
+    "location": {
+     "address": "Haiyue Building, No.590 Gangcheng East Street, Laishan District, Yantai, Shandong Province",
+     "longitude": 121.451063,
+     "latitude": 37.459121
+    },
+    "dispatch_time": "2026-09-17 11:19:00",
+    "shipping_time": null,
+    "delivery_time": "",
+    "total_price": 28.8,
+    "create_time": "2026-09-17 11:07:00",
+    "update_time": "2026-09-17 11:07:00",
+    "status": "in-progress",
+    "products": [
+     {
+      "product_id": "S14184585097927965_P84004",
+      "price": 28.8,
+      "quantity": 1,
+      "attributes": ""
+     },
+     {
+      "product_id": "S13834984990585068_P44986",
+      "price": 0,
+      "quantity": 1,
+      "attributes": ""
+     }
+    ]
+   }
+  ]
+ },
+ "delivery/G0721003": {
+  "why": "Gold's drink is lime (not lemon) and dinner is Ruyi Vegetarian Noodles with an invalid 'Spicy' option; rubrics need lemon drinks x2 no ice around 16:00 (1 Diandian S04897 Kumquat Lemon P98965) and Spicy Beef Noodle Soup without meat side dishes around 20:00 (Zhuyin S97759 P57482); lunch kept, timed for 12:00.",
+  "required_orders": [
+   {
+    "order_id": "G0721003T01",
+    "order_type": "delivery",
+    "user_id": "U000056",
+    "store_id": "S32352534561955193_S72446",
+    "note": "",
+    "location": {
+     "address": "Co-working Space, 5th Floor, Center 66, No. 139 Renmin Middle Road, Liangxi District, Wuxi City, Jiangsu Province",
+     "longitude": 120.297362,
+     "latitude": 31.574308
+    },
+    "dispatch_time": "2025-10-16 11:31:00",
+    "shipping_time": null,
+    "delivery_time": "",
+    "total_price": 87,
+    "create_time": "2025-10-16 11:00:00",
+    "update_time": "2025-10-16 11:00:00",
+    "status": "paid",
+    "products": [
+     {
+      "product_id": "S24482885289562176_P77981",
+      "price": 87,
+      "quantity": 1,
+      "attributes": ""
+     }
+    ]
+   },
+   {
+    "order_id": "G0721003T02",
+    "order_type": "delivery",
+    "user_id": "U000056",
+    "store_id": "S28127951915502215_S97759",
+    "note": "",
+    "location": {
+     "address": "Co-working Space, 5th Floor, Center 66, No. 139 Renmin Middle Road, Liangxi District, Wuxi City, Jiangsu Province",
+     "longitude": 120.297362,
+     "latitude": 31.574308
+    },
+    "dispatch_time": "2025-10-16 19:32:00",
+    "shipping_time": null,
+    "delivery_time": "",
+    "total_price": 42,
+    "create_time": "2025-10-16 11:10:00",
+    "update_time": "2025-10-16 11:10:00",
+    "status": "paid",
+    "products": [
+     {
+      "product_id": "S14100693540657712_P57482",
+      "price": 42,
+      "quantity": 1,
+      "attributes": ""
+     }
+    ]
+   },
+   {
+    "order_id": "G0721003T03",
+    "order_type": "delivery",
+    "user_id": "U000056",
+    "store_id": "S20176046083245914_S04897",
+    "note": "",
+    "location": {
+     "address": "Co-working Space, 5th Floor, Center 66, No. 139 Renmin Middle Road, Liangxi District, Wuxi City, Jiangsu Province",
+     "longitude": 120.297362,
+     "latitude": 31.574308
+    },
+    "dispatch_time": "2025-10-16 15:31:00",
+    "shipping_time": null,
+    "delivery_time": "",
+    "total_price": 26,
+    "create_time": "2025-10-16 11:05:00",
+    "update_time": "2025-10-16 11:05:00",
+    "status": "paid",
+    "products": [
+     {
+      "product_id": "S22275398211580566_P98965",
+      "price": 13,
+      "quantity": 2,
+      "attributes": "No Ice"
+     }
+    ]
+   }
+  ]
  }
 }
