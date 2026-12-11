@@ -3042,11 +3042,8 @@ def main() -> None:
     args = parser.parse_args()
     # _bootstrap() changes directory: pin relative paths to where the caller ran the script
     args.dataset, args.out = args.dataset.resolve(), args.out.resolve()
-    overrides = (
-        json.loads(args.overrides.read_text(encoding="utf-8"))
-        if args.overrides.exists()
-        else {}
-    )
+    # Fail loudly: a missing file would silently fall back to the (wrong) gold orders.
+    overrides = json.loads(args.overrides.read_text(encoding="utf-8"))
     _bootstrap()
 
     report = []

@@ -159,6 +159,17 @@ async def run_agent(args: argparse.Namespace) -> dict[str, Any]:
         initial = json.loads(await runtime.call("get_runtime_status"))
         if initial.get("termination_reason"):
             summary["termination_reason"] = initial["termination_reason"]
+        async def submit(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+            # A message that fails upstream validation ends the run as invalid_agent_message
+            # (scored 0, like upstream); the sidecar records it, then returns an MCP error.
+            try:
+                return json.loads(await runtime.call(tool, arguments))
+            except RuntimeError:
+                status = json.loads(await runtime.call("get_runtime_status"))
+                if status.get("termination_reason") == "invalid_agent_message":
+                    return {"termination_reason": "invalid_agent_message", "tool_results": []}
+                raise
+
         while not summary.get("termination_reason"):
             # Same invalid-message retry policy as Orchestrator.step().
             agent_msg = None
@@ -187,11 +198,9 @@ async def run_agent(args: argparse.Namespace) -> dict[str, Any]:
                 transcript.append(
                     {"role": "assistant", "content": agent_msg.content, "tool_calls": payload}
                 )
-                response = json.loads(
-                    await runtime.call(
-                        "submit_assistant_tool_calls",
-                        {"tool_calls_json": json.dumps(payload), "content": agent_msg.content},
-                    )
+                response = await submit(
+                    "submit_assistant_tool_calls",
+                    {"tool_calls_json": json.dumps(payload), "content": agent_msg.content},
                 )
                 tool_messages = [
                     ToolMessage(
@@ -214,10 +223,8 @@ async def run_agent(args: argparse.Namespace) -> dict[str, Any]:
                     )
             else:
                 transcript.append({"role": "assistant", "content": agent_msg.content})
-                response = json.loads(
-                    await runtime.call(
-                        "submit_assistant_message", {"message": agent_msg.content}
-                    )
+                response = await submit(
+                    "submit_assistant_message", {"message": agent_msg.content}
                 )
                 observation = response.get("observation")
                 if observation is not None:
