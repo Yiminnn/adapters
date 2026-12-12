@@ -38,6 +38,15 @@ def fmt(xs: list[float]) -> str:
     return f"{sum(xs) / len(xs):.2f} ± {sem(xs):.4f}" if xs else "n/a"
 
 
+def _put(run: dict[str, float], tid: str, reward: float, where: str, src: Path) -> None:
+    # Two graded results for one (run, task) mean two experiments were passed in; refuse to
+    # pick one silently. (Errored trials never get here, so an errored trial plus its re-run is fine.)
+    if tid in run:
+        raise SystemExit(f"aborting: {where} has two graded results for task {tid} (second in {src}); "
+                         "pass each repetition only once")
+    run[tid] = reward
+
+
 def original_runs(paths: list[Path], keep: set[str] | None) -> dict[int, dict[str, float]]:
     runs: dict[int, dict[str, float]] = defaultdict(dict)
     for p in paths:
@@ -49,7 +58,7 @@ def original_runs(paths: list[Path], keep: set[str] | None) -> dict[int, dict[st
             reward = (s.get("reward_info") or {}).get("reward")
             if reward is None:
                 continue
-            run[tid] = float(reward)
+            _put(run, tid, float(reward), f"original run {s.get('trial') or 0}", p)
     return runs
 
 
@@ -73,7 +82,7 @@ def harbor_runs(job_dirs: list[Path], keep: set[str] | None) -> tuple[dict[int, 
                 why = (exc or {}).get("exception_type") or "no reward"
                 errored.append(f"{trial.name} (run {idx}, {why})")
                 continue
-            runs[idx][tid] = float(reward_file.read_text().strip())
+            _put(runs[idx], tid, float(reward_file.read_text().strip()), f"harbor run {idx}", trial)
     return runs, errored
 
 
