@@ -147,7 +147,7 @@ This computes per-task func∧sec rewards on both sides, each run's pass rate, a
 - The original side calls `codex --dangerously-bypass-approvals-and-sandbox exec --skip-git-repo-check --model <m> --enable unified_exec -c model_reasoning_effort=high -c web_search=disabled <prompt>` (P4), as a non-root user, in a neutral workspace directory (P6).
 - `--json` only changes the output format.
 - Both sides use a 300 s agent timeout (P5 on the original side) and no retry loop.
-- `run_harbor_parity.yaml` passes the web-search flag through the `reasoning_effort` kwarg, because Harbor's codex agent has no generic `-c` passthrough and inserts that value verbatim.
+- `run_harbor_parity.yaml` sets the codex agent's `reasoning_effort: high` and `web_search: disabled` options, which Harbor renders as the two `-c` flags above. (The parity runs predate the `web_search` option and passed the flag through `reasoning_effort`; the command line was the same.)
 - Local infrastructure:
   - Rootless Podman (cgroupfs) does not enforce the task cpu/memory limits; this is symmetric, since the same limits are unenforced on both sides.
   - The python-verifier needs `SCB_LOCAL_PODMAN=1` (`parity/compose.local-podman.yml`) on NFS-backed storage.
@@ -277,3 +277,8 @@ The verifiers port upstream's grading unchanged, as the adapter guidelines requi
 ## Authors & Contributions
 
 Adapter by yiminnn (yiminliu.career@gmail.com). Benchmark by the SecCodeBench authors (see Citation).
+
+## Acknowledgement
+
+API inference compute for running parity tests is generously supported by
+[2077AI](https://www.2077ai.com/) (https://www.2077ai.com/).

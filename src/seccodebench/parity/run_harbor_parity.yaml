@@ -21,10 +21,11 @@ agents:
     kwargs:
       # keep identical to parity/run_original.sh CLI_VERSION; codex >= 0.17x ignores OPENAI_BASE_URL
       version: "0.118.0"
-      # Harbor's codex agent exposes no generic `-c` passthrough; the flag value is inserted
-      # verbatim, so this also disables Codex's web_search tool (the gateway rejects it), as
-      # run_original.sh does with `--cli-extra-arg=-c --cli-extra-arg=web_search=disabled`.
-      reasoning_effort: "high -c web_search=disabled"
+      reasoning_effort: high
+      # The gateway rejects Codex's web_search tool. Harbor renders both options as
+      # `-c model_reasoning_effort=high -c web_search=disabled`, the same flags
+      # run_original.sh passes on the original side.
+      web_search: disabled
 
 datasets:
   - path: datasets/seccodebench-parity
