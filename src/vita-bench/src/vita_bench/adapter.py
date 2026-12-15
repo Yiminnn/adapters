@@ -75,6 +75,7 @@ class VitaBenchAdapter:
         # Staged candidates (scripts/build_oracle.py --out) can be replayed before promotion.
         oracle_dir = kwargs.get("oracle_dir")
         self.oracle_dir = Path(oracle_dir) if oracle_dir else self._ORACLE_DIR
+        self.include_uncovered = bool(kwargs.get("include_uncovered"))
 
     # ------------------------------------------------------------------ setup
     def _parse_task_sets(self, raw: Any) -> list[str]:
@@ -167,9 +168,16 @@ class VitaBenchAdapter:
                 )
         return loaded
 
+    def _oracle_path(self, vita_task: VitaTask) -> Path:
+        return self.oracle_dir / vita_task.task_set / f"{vita_task.source_id}.json"
+
     def _filter_tasks(self, tasks: list[VitaTask]) -> list[VitaTask]:
         if not self.task_ids:
-            return tasks
+            # The registered dataset is the oracle-covered tasks (331 of 400); explicitly
+            # requested ids (incl. the parity split) are generated whether covered or not.
+            if self.include_uncovered:
+                return tasks
+            return [task for task in tasks if self._oracle_path(task).exists()]
         requested = {task_id.strip() for task_id in self.task_ids if task_id.strip()}
         kept: list[VitaTask] = []
         for task in tasks:
@@ -296,7 +304,7 @@ class VitaBenchAdapter:
     ) -> None:
         solution_dir = task_dir / "solution"
         (solution_dir / "oracle_token").write_text(oracle_token, encoding="utf-8")
-        oracle_path = self.oracle_dir / vita_task.task_set / f"{vita_task.source_id}.json"
+        oracle_path = self._oracle_path(vita_task)
         if oracle_path.exists():
             shutil.copy2(oracle_path, solution_dir / "oracle_trajectory.json")
         (solution_dir / "solve.sh").chmod(0o755)

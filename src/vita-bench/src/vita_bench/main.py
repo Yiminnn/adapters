@@ -73,6 +73,12 @@ def main() -> None:
         "(e.g. staged candidates from scripts/build_oracle.py --out)",
     )
     parser.add_argument(
+        "--include-uncovered",
+        action="store_true",
+        help="Also generate the 69 tasks without an oracle trajectory (all 400 upstream "
+        "tasks); by default only the 331 oracle-covered tasks are generated",
+    )
+    parser.add_argument(
         "--split",
         choices=("full", "parity"),
         default="full",
@@ -90,6 +96,7 @@ def main() -> None:
         limit=args.limit,
         task_ids=args.task_ids,
         oracle_dir=args.oracle_dir,
+        include_uncovered=args.include_uncovered,
     )
 
     adapter.run()
