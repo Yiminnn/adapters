@@ -533,5 +533,7 @@ This adapter is developed and maintained by [Jialin Zhang](mailto:jiz297@berkele
 
 ## Acknowledgement
 
-The runtime/verifier design follows the `tau3-bench` adapter. Parity API
-acknowledgement to be added once experiments are run with team-provided keys.
+The runtime/verifier design follows the `tau3-bench` adapter.
+
+API inference compute for running parity tests is generously supported by
+[2077AI](https://www.2077ai.com/) (https://www.2077ai.com/).
