@@ -36,5 +36,37 @@
         ]
       }
     ]
+  },
+  {
+    "adapter_name": "vita-bench",
+    "agent": "codex@0.118.0",
+    "model": "deepseek-v4.1-flash",
+    "date": "2026-12-15",
+    "adapted_benchmark_size": 400,
+    "parity_benchmark_size": 20,
+    "number_of_runs": 1,
+    "notes": "Generalization check with a standard CLI agent (Scenario 3), Harbor side only: Codex CLI on the 20-task parity subset through the vita-runtime MCP server (run_vita-bench_codex.yaml), user simulator deepseek-v4.1-flash, evaluator claude-haiku-5-5. First run with the original instruction: 1/20 (1/16 on the registered tasks); 14 of 20 trials ended with Codex answering in its own final text instead of send_message_to_user, so the conversation was never ended and upstream rules give no reward. The instruction then got one sentence stating the existing VitaBench convention (only messages sent with send_message_to_user reach the user; a conversation that is never ended gets no reward); with it: 6/20 = 30.0% (6/16 = 37.5% on the registered tasks), 4 trials still not ended. The parity agent is unaffected: it reads only the environment time from instruction.md. Evaluator crashes (2 in the first run, 1 in the second) were re-run once, as for parity.",
+    "original_parity_repo": null,
+    "adapter_pr": [
+      "https://github.com/harbor-framework/adapters/pull/100"
+    ],
+    "dataset_pr": [
+      "https://github.com/harbor-framework/harbor-datasets/pull/334"
+    ],
+    "parity_pr": [
+      "https://huggingface.co/datasets/harborframework/parity-experiments/discussions/333"
+    ],
+    "metrics": [
+      {
+        "benchmark_name": "VitaBench",
+        "metric": "Success Rate (%)",
+        "original": null,
+        "harbor": "30.00",
+        "original_runs": [],
+        "harbor_runs": [
+          30.0
+        ]
+      }
+    ]
   }
 ]

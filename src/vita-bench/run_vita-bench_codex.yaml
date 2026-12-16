@@ -1,0 +1,30 @@
+# Generalization check with a standard CLI agent (adapter contract, Scenario 3): Codex CLI
+# talks to the vita-runtime MCP sidecar declared in task.toml, on the 20-task parity subset.
+#
+# Run from the adapters repository root:
+#   uv run --project src/vita-bench vita-bench --split parity --output-dir datasets/vita-bench-parity
+#   PYTHONPATH="$PWD/src/vita-bench" uv run --project src/vita-bench harbor run -c src/vita-bench/run_vita-bench_codex.yaml
+#
+# Environment variables as in run_vita-bench_parity.yaml (OPENAI_API_KEY / OPENAI_BASE_URL,
+# VITA_USER_MODEL=deepseek-v4.1-flash, VITA_EVALUATOR_MODEL=claude-haiku-5-5).
+jobs_dir: jobs/vita-bench-codex
+n_attempts: 1
+n_concurrent_trials: 5
+# installing Codex (apt nodejs/npm) took ~350s per container here, over the default 360s setup limit
+agent_setup_timeout_multiplier: 5
+retry:
+  max_retries: 2
+environment:
+  type: docker
+  delete: true
+agents:
+  - name: codex
+    model_name: openai/deepseek-v4.1-flash
+    kwargs:
+      # codex >= 0.17x ignores OPENAI_BASE_URL; same pin as the seccodebench parity runs
+      version: "0.118.0"
+      reasoning_effort: high
+      # the OpenAI-compatible gateway rejects Codex's web_search tool
+      web_search: disabled
+datasets:
+  - path: datasets/vita-bench-parity
