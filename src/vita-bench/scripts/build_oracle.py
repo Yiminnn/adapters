@@ -10,7 +10,7 @@ models / more trials under human review.
 
 This script scans one or more Harbor `jobs/` directories, finds trials whose
 verifier reward is 1.0, and copies the runtime state file
-(`verifier/vita_runtime_state.json`, saved by the verifier) to `src/vita-bench/oracle/<task_set>/<id>.json`
+(`verifier/vita_runtime_state.json`, saved by the verifier) to `src/vita-bench/src/vita_bench/oracle/<task_set>/<id>.json`
 so the adapter can ship it as `solution/oracle_trajectory.json`.
 
 A trajectory is only accepted when it has been scored 1.0 at least
@@ -41,7 +41,7 @@ import shutil
 from collections import defaultdict
 from pathlib import Path
 
-ORACLE_DIR = Path(__file__).resolve().parents[1] / "oracle"
+ORACLE_DIR = Path(__file__).resolve().parents[1] / "src" / "vita_bench" / "oracle"
 
 
 def _reward(trial_dir: Path) -> float | None:
@@ -67,7 +67,7 @@ def main() -> None:
     parser.add_argument("job_dirs", nargs="+", type=Path)
     parser.add_argument("--min-passes", type=int, default=1)
     parser.add_argument(
-        "--out", type=Path, default=ORACLE_DIR, help="output dir (default: oracle/)"
+        "--out", type=Path, default=ORACLE_DIR, help="output dir (default: src/vita_bench/oracle/)"
     )
     parser.add_argument(
         "--overwrite", action="store_true", help="replace files of accepted tasks"

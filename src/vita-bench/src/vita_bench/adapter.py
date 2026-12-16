@@ -45,7 +45,7 @@ class VitaBenchAdapter:
     _VITABENCH_COMMIT = "742e240855bf8686a0842360749d5ea970ea3987"
     _TEMPLATE_DIR = Path(__file__).parent / "task-template"
     # Same directory scripts/build_oracle.py writes to: src/vita-bench/oracle/<set>/<id>.json
-    _ORACLE_DIR = Path(__file__).resolve().parents[2] / "oracle"
+    _ORACLE_DIR = Path(__file__).resolve().parent / "oracle"
     _DEFAULT_LANGUAGE = "english"
 
     # Official task sets. `env_domain` is the --domain value used by the original
@@ -177,6 +177,11 @@ class VitaBenchAdapter:
             # requested ids (incl. the parity split) are generated whether covered or not.
             if self.include_uncovered:
                 return tasks
+            if not self.oracle_dir.is_dir():
+                raise FileNotFoundError(
+                    f"Oracle directory {self.oracle_dir} not found; pass --oracle-dir or "
+                    "--include-uncovered to generate tasks without oracle filtering."
+                )
             return [task for task in tasks if self._oracle_path(task).exists()]
         requested = {task_id.strip() for task_id in self.task_ids if task_id.strip()}
         kept: list[VitaTask] = []

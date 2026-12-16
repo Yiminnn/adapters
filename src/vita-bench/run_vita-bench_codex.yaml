@@ -8,7 +8,6 @@
 # Environment variables as in run_vita-bench_parity.yaml (OPENAI_API_KEY / OPENAI_BASE_URL,
 # VITA_USER_MODEL=deepseek-v4.1-flash, VITA_EVALUATOR_MODEL=claude-haiku-5-5).
 jobs_dir: jobs/vita-bench-codex
-n_attempts: 1
 n_concurrent_trials: 5
 # installing Codex (apt nodejs/npm) took ~350s per container here, over the default 360s setup limit
 agent_setup_timeout_multiplier: 5

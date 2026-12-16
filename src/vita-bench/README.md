@@ -132,10 +132,10 @@ src/vita-bench/
 ├── vita_llm_agent.py                # Harbor agent wrapper (vita-llm-agent)
 ├── run_vita_llm_agent.py            # in-container runner driving upstream LLMAgent
 ├── scripts/synthesize_oracle.py     # builds oracle candidates from the gold end state
-├── scripts/build_oracle.py          # collects passing trajectories into oracle/
-├── oracle/<task_set>/<id>.json      # validated oracle trajectories
+├── scripts/build_oracle.py          # collects passing trajectories into src/vita_bench/oracle/
 └── src/vita_bench/
     ├── adapter.py
+    ├── oracle/<task_set>/<id>.json  # validated oracle trajectories (shipped in the wheel)
     ├── main.py
     └── task-template/
 ```
