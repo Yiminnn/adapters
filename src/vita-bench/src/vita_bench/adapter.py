@@ -338,6 +338,20 @@ class VitaBenchAdapter:
         tasks = self._filter_tasks(self._load_tasks())
         if self.limit is not None:
             tasks = tasks[: max(0, self.limit)]
+        # A job over --output-dir runs every task directory in it, so leftovers from an
+        # earlier, larger generation (e.g. all 331 tasks before --split parity) would
+        # silently turn a 20-task parity run into a full one. Refuse instead.
+        selected = {task.local_task_id for task in tasks}
+        stale = sorted(
+            p.name
+            for p in self.output_dir.iterdir()
+            if p.is_dir() and (p / "task.toml").exists() and p.name not in selected
+        )
+        if stale:
+            raise FileExistsError(
+                f"{self.output_dir} already holds {len(stale)} task(s) outside this selection "
+                f"(e.g. {', '.join(stale[:3])}); use an empty --output-dir or remove them first."
+            )
         for task in tasks:
             self._write_task(task)
         print(f"Generated {len(tasks)} VitaBench task(s) in {self.output_dir}")

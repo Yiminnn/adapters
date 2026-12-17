@@ -128,6 +128,14 @@ def main() -> None:
         print(f"  -> scoring only the {len(cohort)} tasks present in every run")
         orig = {i: {t: v for t, v in r.items() if t in cohort} for i, r in orig.items()}
         harb = {i: {t: v for t, v in r.items() if t in cohort} for i, r in harb.items()}
+    if keep is not None:  # an id omitted on every run would otherwise pass --strict unnoticed
+        absent = sorted(keep - set().union(*(set(r) for _, _, r in all_runs)))
+        thin = sorted(keep - (set(next(iter(orig.values()))) if orig else set()))
+        missing = sorted(set(absent) | set(thin))
+        if missing:
+            print(f"WARNING: {len(missing)} of the {len(keep)} --tasks ids are not scored in every run: {', '.join(missing)}")
+            if args.strict:
+                raise SystemExit("aborting (--strict): expected task ids missing")
     o, h = per_run_scores(orig), per_run_scores(harb)
 
     for name, runs in (("original", orig), ("harbor", harb)):
