@@ -11,7 +11,7 @@ environment:
 agents:
   - name: oracle
 
-# Uncomment to evaluate an agent (parity plan not yet agreed with maintainers):
+# Uncomment to evaluate an agent (the parity setup itself is parity/run_harbor_parity.yaml):
 # agents:
 #   - name: claude-code
 #     model_name: <dated-model-id>
