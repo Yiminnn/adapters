@@ -1,4 +1,5 @@
-# Reference Harbor job config for the VitaBench adapter (parity setting).
+# Reference Harbor job config for the VitaBench adapter. The default agent is the oracle
+# (replays each task's validated trajectory; the verifier still calls the judge).
 #
 # Run from the adapters repository root:
 #   PYTHONPATH="$PWD/src/vita-bench" uv run --project src/vita-bench harbor run -c src/vita-bench/run_vita-bench.yaml
@@ -10,8 +11,10 @@
 #   VITA_USER_MODEL                    user-simulator model (upstream default gpt-4.1)
 #   VITA_EVALUATOR_MODEL               evaluator model
 #
-# Upstream `vita run --num-trials 3` derives one seed per trial; Harbor expresses
-# that as three agent entries with vita_trial_index 0/1/2 and n_attempts 1.
+# To run the parity agent instead, replace the oracle entry with the three
+# vita_llm_agent entries below. Upstream `vita run --num-trials 3` derives one seed per
+# trial; Harbor expresses that as three entries with vita_trial_index 0/1/2 and
+# n_attempts 1.
 jobs_dir: jobs
 n_attempts: 1
 timeout_multiplier: 1.0
@@ -26,20 +29,21 @@ environment:
   force_build: false
   delete: true
 agents:
-  - name: vita_llm_agent
-    import_path: vita_llm_agent:VitaLLMAgent
-    model_name: openai/gpt-4.1
-    kwargs:
-      vita_trial_index: 0
-  - name: vita_llm_agent
-    import_path: vita_llm_agent:VitaLLMAgent
-    model_name: openai/gpt-4.1
-    kwargs:
-      vita_trial_index: 1
-  - name: vita_llm_agent
-    import_path: vita_llm_agent:VitaLLMAgent
-    model_name: openai/gpt-4.1
-    kwargs:
-      vita_trial_index: 2
+  - name: oracle
+#   - name: vita_llm_agent
+#     import_path: vita_llm_agent:VitaLLMAgent
+#     model_name: openai/gpt-4.1
+#     kwargs:
+#       vita_trial_index: 0
+#   - name: vita_llm_agent
+#     import_path: vita_llm_agent:VitaLLMAgent
+#     model_name: openai/gpt-4.1
+#     kwargs:
+#       vita_trial_index: 1
+#   - name: vita_llm_agent
+#     import_path: vita_llm_agent:VitaLLMAgent
+#     model_name: openai/gpt-4.1
+#     kwargs:
+#       vita_trial_index: 2
 datasets:
   - path: datasets/vita-bench

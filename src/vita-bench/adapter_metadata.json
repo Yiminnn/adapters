@@ -7,7 +7,7 @@
         "split": "full",
         "size": 400,
         "harness": "agent",
-        "supported_agents": ["LLMAgent"],
+        "supported_agents": ["vita-llm-agent@1.0"],
         "adaptable": true,
         "notes": "VitaBench (meituan-longcat/vitabench, ICLR 2026), English task set. Four task sets of 100 tasks each: delivery, instore, ota (single-scenario) and cross_domain (cross-scenario, the paper's headline split). Simulated-user conversation over a 66-tool environment; rubric-based sliding-window LLM evaluator; binary per-task reward."
       }
